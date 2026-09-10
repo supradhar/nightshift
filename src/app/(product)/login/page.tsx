@@ -25,7 +25,7 @@ export default async function LoginPage({
       <div className="mt-6 w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-sm">
         <h1 className="text-xl font-semibold tracking-tight">Welcome back</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          {nightshift ? "Log in to see what your agents did overnight." : "Log in to see your ratings and feedback."}
+          {nightshift ? "Log in to see what your agents just finished." : "Log in to see your ratings and feedback."}
         </p>
         <div className="mt-6">
           <AuthForm action={login} submitLabel="Log in" next={next} />

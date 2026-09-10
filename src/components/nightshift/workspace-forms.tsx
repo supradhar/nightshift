@@ -30,7 +30,7 @@ export function LeadsForm({ companyId }: { companyId: string }) {
   const [state, action, pending] = useActionState(addLeads, {});
   const ref = useResetOnOk(state);
   return (
-    <form ref={ref} action={action} className="grid gap-3">
+    <form id="ns-leads-form" ref={ref} action={action} className="grid gap-3">
       <input type="hidden" name="id" value={companyId} />
       <div className="grid gap-1.5">
         <Label htmlFor="leads">Add leads (one per line: Name, email, Company)</Label>
@@ -49,7 +49,7 @@ export function InboxForm({ companyId }: { companyId: string }) {
   const [state, action, pending] = useActionState(addInboxMessage, {});
   const ref = useResetOnOk(state);
   return (
-    <form ref={ref} action={action} className="grid gap-3">
+    <form id="ns-inbox-form" ref={ref} action={action} className="grid gap-3">
       <input type="hidden" name="id" value={companyId} />
       <div className="grid gap-1.5">
         <Label htmlFor="from">From</Label>
@@ -73,7 +73,7 @@ export function LedgerForm({ companyId }: { companyId: string }) {
   const ref = useResetOnOk(state);
   const today = new Date().toISOString().slice(0, 10);
   return (
-    <form ref={ref} action={action} className="grid gap-3 sm:grid-cols-[auto_1fr_auto_auto_auto] sm:items-end">
+    <form id="ns-ledger-form" ref={ref} action={action} className="grid gap-3 sm:grid-cols-[auto_1fr_auto_auto_auto] sm:items-end">
       <input type="hidden" name="id" value={companyId} />
       <div className="grid gap-1.5">
         <Label htmlFor="kind">Type</Label>

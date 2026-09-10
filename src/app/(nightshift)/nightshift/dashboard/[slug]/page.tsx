@@ -2,11 +2,11 @@ import Link from "next/link";
 import { ArrowRightIcon, CoinsIcon, FileTextIcon, GlobeIcon, InboxIcon, MoonStarIcon, UsersIcon } from "lucide-react";
 import { loadOwnedCompany } from "@/lib/nightshift/page-helpers";
 import { nightshift } from "@/lib/nightshift/store";
-import { creditState } from "@/lib/nightshift/runner";
+import { creditState, scrubCycleCopy } from "@/lib/nightshift/runner";
 import { AGENTS } from "@/lib/nightshift/agents";
 import { aiLabel, aiMode } from "@/lib/nightshift/ai";
-import { emailMode } from "@/lib/engine/email";
-import { DOCUMENT_LABELS, WEBSITE_LABELS, cadenceScheduleLabel, type DocumentKind } from "@/lib/nightshift/types";
+import { connectionsFor, mailDeliveryMode } from "@/lib/nightshift/deliver";
+import { DOCUMENT_LABELS, WEBSITE_LABELS, cadenceScheduleLabel, cycleQueued, type DocumentKind } from "@/lib/nightshift/types";
 import { formatDate, relativeTime } from "@/lib/format";
 import { Markdown } from "@/components/nightshift/markdown";
 import { TaskFeed } from "@/components/nightshift/task-feed";
@@ -30,10 +30,17 @@ export default async function CompanyOverview({
   const { slug } = await params;
   const sp = await searchParams;
   const { user, company } = await loadOwnedCompany(slug);
-  const [docs, tasks, credits] = await Promise.all([nightshift.listDocuments(company.id), nightshift.listTasks(company.id, 8), creditState(user.id)]);
+  const [docs, tasks, credits, mailCfg] = await Promise.all([
+    nightshift.listDocuments(company.id),
+    nightshift.listTasks(company.id, 8),
+    creditState(user.id),
+    connectionsFor(user.id),
+  ]);
+  const mail = mailDeliveryMode(mailCfg);
   const latest = new Map<DocumentKind, (typeof docs)[number]>();
   for (const d of docs) if (!latest.has(d.kind)) latest.set(d.kind, d);
   const running = tasks.some((t) => t.status === "running");
+  const queued = cycleQueued(company);
   const runningAgents = new Set(tasks.filter((t) => t.status === "running").map((t) => t.agent));
   const morning = latest.get("morning_plan");
   const evening = latest.get("evening_summary");
@@ -45,7 +52,7 @@ export default async function CompanyOverview({
 
   return (
     <div className="grid gap-6">
-      <LiveRefresh active={running || welcome} />
+      <LiveRefresh active={running || welcome || queued} />
 
       {welcome && (
         <Alert>
@@ -100,7 +107,7 @@ export default async function CompanyOverview({
           </div>
           <div className="mt-4">
             {morning ? (
-              <Markdown content={morning.content.replace(/^#\s.*\n?/, "")} />
+              <Markdown content={scrubCycleCopy(morning.content).replace(/^#\s.*\n?/, "")} />
             ) : (
               <p className="text-sm text-muted-foreground">
                 {running ? "The agents are working. The CEO writes the plan when they finish." : "The first cycle starts as soon as you create the company. You can also run one now."}
@@ -117,7 +124,7 @@ export default async function CompanyOverview({
               <Row k="Schedule" v={cadenceScheduleLabel(company)} />
               <Row k="Last cycle" v={relativeTime(company.lastCycleAt)} />
               <Row k="Model" v={aiLabel()} />
-              <Row k="Email" v={emailMode() === "smtp" ? "Connected" : "Not connected"} />
+              <Row k="Email" v={mail === "resend" ? "Resend" : mail === "smtp" ? "SMTP" : "Outbox only"} />
             </dl>
             {aiMode() === "draft" && (
               <p className="mt-3 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">

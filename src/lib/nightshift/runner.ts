@@ -349,10 +349,10 @@ async function writeReport(company: Company, kind: "morning_plan" | "evening_sum
     const leadsLeft = company.leads.filter((l) => !l.contactedAt).length;
     const prompt =
       kind === "morning_plan"
-        ? `${activityBrief(ctx)}\n\nLast cycle activity:\n${activity || "- (nothing ran)"}\n\nInbox replies awaiting the owner's approval: ${inboxWaiting}. Leads not yet contacted: ${leadsLeft}.\n\nWrite the founder's plan for today: a short "What happened" covering this cycle, then "Top 3 things only you can do today" numbered 1/2/3 with a time estimate each, then "What the agents will do next", then "One question to answer" that would unblock the most progress. Do not assume the work only happens at night. Under 350 words.`
+        ? `${activityBrief(ctx)}\n\nLast cycle activity:\n${activity || "- (nothing ran)"}\n\nInbox replies awaiting the owner's approval: ${inboxWaiting}. Leads not yet contacted: ${leadsLeft}.\n\nWrite the founder's plan for today. Use these headings exactly:\n## What happened\n## Top 3 things only you can do today\n## What the agents will do next\n## One question to answer\nThe first section covers this cycle, not "overnight". Number the top 3 as 1/2/3 with a time estimate each. Do not use the words overnight, tonight, or last night. Under 350 words.`
         : `${activityBrief(ctx)}\n\nToday's activity:\n${activity || "- (nothing ran)"}\n\nWrite the evening summary: what got done, what changed in the numbers, what is blocked, and what the next cycle will do. Under 250 words.`;
     const generated = await generate({ system: AGENT_BY_KEY.ceo.system, prompt, maxTokens: 1200 });
-    const output = generated ?? draftReport(company, kind, tasks, { inboxWaiting, leadsLeft });
+    const output = scrubCycleCopy(generated ?? draftReport(company, kind, tasks, { inboxWaiting, leadsLeft }));
     await nightshift.addDocument({ companyId: company.id, kind, title: `${label}: ${ctx.dateLabel}`, content: output, agent: "ceo" });
     const done = (await nightshift.finishTask(task.id, { status: "done", summary: summarize(output), output }))!;
 
@@ -367,6 +367,13 @@ async function writeReport(company: Company, kind: "morning_plan" | "evening_sum
     const message = err instanceof Error ? err.message : "Unknown error";
     return (await nightshift.finishTask(task.id, { status: "failed", error: message }))!;
   }
+}
+
+/** Models still title morning plans "overnight" even when the cycle ran during the day. */
+export function scrubCycleCopy(text: string): string {
+  return text
+    .replace(/^(#{1,3}\s*)what happened overnight\s*$/gim, "$1What happened")
+    .replace(/^(#{1,3}\s*)overnight(?:\s+work|\s+update|\s+summary)?\s*$/gim, "$1What happened");
 }
 
 function activityBrief(ctx: AgentContext) {

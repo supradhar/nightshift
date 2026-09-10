@@ -15,6 +15,7 @@ import { extractBriefFiles } from "./brief-files";
 import { deliverAndRecord } from "./deliver";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_IN_TEXT = /[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+/;
 const HOME = "/nightshift/dashboard";
 
 function str(fd: FormData, key: string) {
@@ -228,11 +229,15 @@ export async function addLeads(_prev: FormState, fd: FormData): Promise<FormStat
 
   const parsed: Lead[] = [];
   for (const line of lines.slice(0, 200)) {
-    const parts = line.split(/[,\t;]/).map((p) => p.trim());
-    const email = parts.find((p) => EMAIL_RE.test(p));
-    if (!email) continue;
-    const rest = parts.filter((p) => p !== email);
-    parsed.push({ id: newId(), name: rest[0] ?? "", email: email.toLowerCase(), company: rest[1] ?? "" });
+    const emailMatch = line.match(EMAIL_IN_TEXT);
+    if (!emailMatch) continue;
+    const email = emailMatch[0].toLowerCase();
+    const rest = line
+      .replace(emailMatch[0], " ")
+      .split(/[,\t;]/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    parsed.push({ id: newId(), name: rest[0] ?? "", email, company: rest[1] ?? "" });
   }
   if (!parsed.length) return { error: "No valid email addresses found. Use one lead per line: Name, email, Company." };
 
@@ -245,6 +250,7 @@ export async function addLeads(_prev: FormState, fd: FormData): Promise<FormStat
       }
     }
   });
+  revalidatePath(`${HOME}/${owned.company.slug}`, "layout");
   revalidatePath(`${HOME}/${owned.company.slug}/workspace`);
   return { ok: true };
 }
@@ -269,6 +275,7 @@ export async function addInboxMessage(_prev: FormState, fd: FormData): Promise<F
     c.inbox.unshift({ id: newId(), from, body, receivedAt: new Date().toISOString() });
     c.inbox = c.inbox.slice(0, 200);
   });
+  revalidatePath(`${HOME}/${owned.company.slug}`, "layout");
   revalidatePath(`${HOME}/${owned.company.slug}/workspace`);
   return { ok: true };
 }
@@ -299,6 +306,7 @@ export async function addLedgerEntry(_prev: FormState, fd: FormData): Promise<Fo
     if (kind === "revenue") c.status = "live";
   });
   revalidatePath(`${HOME}/${owned.company.slug}`, "layout");
+  revalidatePath(`${HOME}/${owned.company.slug}/workspace`);
   return { ok: true };
 }
 
