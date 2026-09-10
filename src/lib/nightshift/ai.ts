@@ -1,0 +1,98 @@
+/**
+ * Thin LLM client. Works with any OpenAI-compatible endpoint (OpenAI, Groq, OpenRouter,
+ * Together, Gemini's OpenAI endpoint, Ollama) or Anthropic directly. With no key configured
+ * the agents fall back to "draft mode": structured, editable drafts built from the company brief.
+ */
+
+export type AiMode = "anthropic" | "openai" | "draft";
+
+export interface AiRequest {
+  system: string;
+  prompt: string;
+  maxTokens?: number;
+  temperature?: number;
+}
+
+export function aiMode(): AiMode {
+  if (process.env.ANTHROPIC_API_KEY) return "anthropic";
+  if (process.env.AI_API_KEY || process.env.OPENAI_API_KEY || process.env.AI_BASE_URL) return "openai";
+  return "draft";
+}
+
+export function aiModel(): string {
+  if (process.env.AI_MODEL) return process.env.AI_MODEL;
+  return aiMode() === "anthropic" ? "claude-3-5-haiku-latest" : "gpt-4o-mini";
+}
+
+export function aiLabel(): string {
+  const mode = aiMode();
+  if (mode === "draft") return "Draft mode (no AI key)";
+  const host = (() => {
+    try {
+      return new URL(process.env.AI_BASE_URL ?? (mode === "anthropic" ? "https://api.anthropic.com" : "https://api.openai.com")).hostname;
+    } catch {
+      return mode;
+    }
+  })();
+  return `${aiModel()} via ${host}`;
+}
+
+export class AiError extends Error {}
+
+async function anthropic(req: AiRequest): Promise<string> {
+  const res = await fetch(`${(process.env.AI_BASE_URL ?? "https://api.anthropic.com").replace(/\/$/, "")}/v1/messages`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-api-key": process.env.ANTHROPIC_API_KEY!,
+      "anthropic-version": "2023-06-01",
+    },
+    body: JSON.stringify({
+      model: aiModel(),
+      max_tokens: req.maxTokens ?? 2000,
+      temperature: req.temperature ?? 0.7,
+      system: req.system,
+      messages: [{ role: "user", content: req.prompt }],
+    }),
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!res.ok) throw new AiError(`Anthropic ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  const data = (await res.json()) as { content?: { type: string; text?: string }[] };
+  const text = (data.content ?? []).map((c) => c.text ?? "").join("");
+  if (!text.trim()) throw new AiError("Anthropic returned an empty response");
+  return text;
+}
+
+async function openai(req: AiRequest): Promise<string> {
+  const base = (process.env.AI_BASE_URL ?? "https://api.openai.com/v1").replace(/\/$/, "");
+  const key = process.env.AI_API_KEY ?? process.env.OPENAI_API_KEY ?? "";
+  const res = await fetch(`${base}/chat/completions`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...(key ? { authorization: `Bearer ${key}` } : {}),
+    },
+    body: JSON.stringify({
+      model: aiModel(),
+      max_tokens: req.maxTokens ?? 2000,
+      temperature: req.temperature ?? 0.7,
+      messages: [
+        { role: "system", content: req.system },
+        { role: "user", content: req.prompt },
+      ],
+    }),
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!res.ok) throw new AiError(`${base} ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  const data = (await res.json()) as { choices?: { message?: { content?: string | null } }[] };
+  const text = data.choices?.[0]?.message?.content ?? "";
+  if (!text.trim()) throw new AiError("Model returned an empty response");
+  return text;
+}
+
+/** Returns model text, or null in draft mode so the caller can use its template. */
+export async function generate(req: AiRequest): Promise<string | null> {
+  const mode = aiMode();
+  if (mode === "draft") return null;
+  return mode === "anthropic" ? anthropic(req) : openai(req);
+}

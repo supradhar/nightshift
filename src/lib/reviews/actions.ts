@@ -32,7 +32,8 @@ export async function signup(_prev: FormState, fd: FormData): Promise<FormState>
   const user = await reviews.createUser(email, hashPassword(password));
   const session = await reviews.createSession(user.id);
   await setSessionCookie(session.token);
-  redirect("/dashboard/locations/new?welcome=1");
+  const next = str(fd, "next");
+  redirect(next ? safeNext(next) : "/dashboard/locations/new?welcome=1");
 }
 
 export async function login(_prev: FormState, fd: FormData): Promise<FormState> {

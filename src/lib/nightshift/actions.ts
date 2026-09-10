@@ -1,0 +1,258 @@
+"use server";
+
+import { after } from "next/server";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { getCurrentUser } from "@/lib/reviews/auth";
+import type { FormState } from "@/lib/reviews/actions";
+import { nightshift } from "./store";
+import { creditState, newId, runAgent, runCycle, runEveningSummary, RunError } from "./runner";
+import { AGENT_KEYS, type AgentKey, type Company, type Lead } from "./types";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const HOME = "/nightshift/dashboard";
+
+function str(fd: FormData, key: string) {
+  const v = fd.get(key);
+  return typeof v === "string" ? v.trim() : "";
+}
+
+function validTimezone(tz: string) {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function requireUser() {
+  const user = await getCurrentUser();
+  if (!user) redirect(`/login?next=${encodeURIComponent(HOME)}`);
+  return user;
+}
+
+async function ownedCompany(id: string): Promise<{ company: Company; userId: string } | null> {
+  const user = await requireUser();
+  const company = await nightshift.getCompany(id);
+  if (!company || company.userId !== user.id) return null;
+  return { company, userId: user.id };
+}
+
+function companyFields(fd: FormData) {
+  const name = str(fd, "name").slice(0, 60);
+  const idea = str(fd, "idea").slice(0, 160);
+  const description = str(fd, "description").slice(0, 1200);
+  const targetCustomer = str(fd, "targetCustomer").slice(0, 160);
+  const timezone = str(fd, "timezone") || "UTC";
+  const runHour = Math.min(23, Math.max(0, Number.parseInt(str(fd, "runHour") || "2", 10) || 0));
+  let externalUrl = str(fd, "externalUrl");
+  if (externalUrl && !/^https?:\/\//i.test(externalUrl)) externalUrl = `https://${externalUrl}`;
+
+  if (name.length < 2) return { error: "Give the company a name." } as const;
+  if (idea.length < 8) return { error: "Describe the idea in one line, e.g. 'Bookkeeping for Etsy sellers, done nightly'." } as const;
+  if (!validTimezone(timezone)) return { error: "Pick a valid timezone." } as const;
+  if (externalUrl) {
+    try {
+      new URL(externalUrl);
+    } catch {
+      return { error: "Website URL is not valid." } as const;
+    }
+  }
+  return { value: { name, idea, description, targetCustomer, timezone, runHour, externalUrl: externalUrl || undefined } } as const;
+}
+
+export async function createCompany(_prev: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const existing = await nightshift.listCompanies(user.id);
+  const state = await creditState(user.id);
+  if (!state.unlimited && existing.length >= state.tier.companies) {
+    return {
+      error:
+        state.tier.key === "free"
+          ? "The trial includes one company. Upgrade to run more."
+          : `Your ${state.tier.name} plan includes ${state.tier.companies} compan${state.tier.companies === 1 ? "y" : "ies"}. Upgrade to add another.`,
+    };
+  }
+  const parsed = companyFields(fd);
+  if ("error" in parsed) return { error: parsed.error };
+
+  const company = await nightshift.createCompany({ userId: user.id, ...parsed.value });
+  after(async () => {
+    await runCycle(company.id, "onboarding");
+  });
+  redirect(`${HOME}/${company.slug}?welcome=1`);
+}
+
+export async function updateCompany(_prev: FormState, fd: FormData): Promise<FormState> {
+  const owned = await ownedCompany(str(fd, "id"));
+  if (!owned) return { error: "Company not found." };
+  const parsed = companyFields(fd);
+  if ("error" in parsed) return { error: parsed.error };
+  await nightshift.updateCompany(owned.company.id, {
+    ...parsed.value,
+    websiteStatus: parsed.value.externalUrl || owned.company.websiteHtml ? "live" : owned.company.websiteStatus,
+  });
+  revalidatePath(`${HOME}/${owned.company.slug}`, "layout");
+  return { ok: true };
+}
+
+export async function deleteCompany(fd: FormData) {
+  const owned = await ownedCompany(str(fd, "id"));
+  if (owned) await nightshift.deleteCompany(owned.company.id);
+  redirect(HOME);
+}
+
+export async function toggleAgent(fd: FormData) {
+  const owned = await ownedCompany(str(fd, "id"));
+  const agent = str(fd, "agent") as AgentKey;
+  if (!owned || !AGENT_KEYS.includes(agent)) return;
+  const enabled = str(fd, "enabled") === "true";
+  await nightshift.mutateCompany(owned.company.id, (c) => {
+    c.agents[agent] = { ...c.agents[agent], enabled };
+  });
+  revalidatePath(`${HOME}/${owned.company.slug}`, "layout");
+}
+
+export type RunState = { error?: string; started?: string };
+
+export async function runAgentNow(_prev: RunState, fd: FormData): Promise<RunState> {
+  const owned = await ownedCompany(str(fd, "id"));
+  const agent = str(fd, "agent") as AgentKey;
+  if (!owned || !AGENT_KEYS.includes(agent)) return { error: "Company not found." };
+  if (await nightshift.hasRunningTask(owned.company.id, agent)) return { error: "That agent is already running." };
+  const state = await creditState(owned.userId);
+  if (state.remaining < 1) return { error: "No credits left this month. Upgrade to keep going." };
+
+  after(async () => {
+    try {
+      await runAgent(owned.company.id, agent, { trigger: "manual", charge: true });
+    } catch (err) {
+      if (!(err instanceof RunError)) console.error("[nightshift] manual run failed:", err);
+    }
+  });
+  revalidatePath(`${HOME}/${owned.company.slug}`, "layout");
+  return { started: agent };
+}
+
+export async function runCycleNow(_prev: RunState, fd: FormData): Promise<RunState> {
+  const owned = await ownedCompany(str(fd, "id"));
+  if (!owned) return { error: "Company not found." };
+  if (await nightshift.hasRunningTask(owned.company.id)) return { error: "A cycle is already running." };
+  const state = await creditState(owned.userId);
+  if (state.remaining < 1) return { error: "No credits left this month. Upgrade to keep going." };
+
+  after(async () => {
+    await runCycle(owned.company.id, "manual");
+  });
+  revalidatePath(`${HOME}/${owned.company.slug}`, "layout");
+  return { started: "cycle" };
+}
+
+export async function writeEveningSummaryNow(_prev: RunState, fd: FormData): Promise<RunState> {
+  const owned = await ownedCompany(str(fd, "id"));
+  if (!owned) return { error: "Company not found." };
+  if (await nightshift.hasRunningTask(owned.company.id, "ceo")) return { error: "The CEO is already writing." };
+  after(async () => {
+    await runEveningSummary(owned.company.id, "manual");
+  });
+  revalidatePath(`${HOME}/${owned.company.slug}`, "layout");
+  return { started: "summary" };
+}
+
+// ---- workspace: leads, inbox, ledger ----
+
+export async function addLeads(_prev: FormState, fd: FormData): Promise<FormState> {
+  const owned = await ownedCompany(str(fd, "id"));
+  if (!owned) return { error: "Company not found." };
+  const lines = str(fd, "leads")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (!lines.length) return { error: "Paste at least one lead." };
+
+  const parsed: Lead[] = [];
+  for (const line of lines.slice(0, 200)) {
+    const parts = line.split(/[,\t;]/).map((p) => p.trim());
+    const email = parts.find((p) => EMAIL_RE.test(p));
+    if (!email) continue;
+    const rest = parts.filter((p) => p !== email);
+    parsed.push({ id: newId(), name: rest[0] ?? "", email: email.toLowerCase(), company: rest[1] ?? "" });
+  }
+  if (!parsed.length) return { error: "No valid email addresses found. Use one lead per line: Name, email, Company." };
+
+  await nightshift.mutateCompany(owned.company.id, (c) => {
+    const known = new Set(c.leads.map((l) => l.email));
+    for (const lead of parsed) {
+      if (!known.has(lead.email)) {
+        c.leads.push(lead);
+        known.add(lead.email);
+      }
+    }
+  });
+  revalidatePath(`${HOME}/${owned.company.slug}/workspace`);
+  return { ok: true };
+}
+
+export async function deleteLead(fd: FormData) {
+  const owned = await ownedCompany(str(fd, "id"));
+  if (!owned) return;
+  const leadId = str(fd, "leadId");
+  await nightshift.mutateCompany(owned.company.id, (c) => {
+    c.leads = c.leads.filter((l) => l.id !== leadId);
+  });
+  revalidatePath(`${HOME}/${owned.company.slug}/workspace`);
+}
+
+export async function addInboxMessage(_prev: FormState, fd: FormData): Promise<FormState> {
+  const owned = await ownedCompany(str(fd, "id"));
+  if (!owned) return { error: "Company not found." };
+  const from = str(fd, "from").slice(0, 120);
+  const body = str(fd, "body").slice(0, 3000);
+  if (!from || body.length < 5) return { error: "Add who it is from and what they asked." };
+  await nightshift.mutateCompany(owned.company.id, (c) => {
+    c.inbox.unshift({ id: newId(), from, body, receivedAt: new Date().toISOString() });
+    c.inbox = c.inbox.slice(0, 200);
+  });
+  revalidatePath(`${HOME}/${owned.company.slug}/workspace`);
+  return { ok: true };
+}
+
+export async function deleteInboxMessage(fd: FormData) {
+  const owned = await ownedCompany(str(fd, "id"));
+  if (!owned) return;
+  const messageId = str(fd, "messageId");
+  await nightshift.mutateCompany(owned.company.id, (c) => {
+    c.inbox = c.inbox.filter((m) => m.id !== messageId);
+  });
+  revalidatePath(`${HOME}/${owned.company.slug}/workspace`);
+}
+
+export async function addLedgerEntry(_prev: FormState, fd: FormData): Promise<FormState> {
+  const owned = await ownedCompany(str(fd, "id"));
+  if (!owned) return { error: "Company not found." };
+  const kind = str(fd, "kind") === "revenue" ? "revenue" : "expense";
+  const label = str(fd, "label").slice(0, 120);
+  const amount = Number.parseFloat(str(fd, "amount"));
+  const date = str(fd, "date") || new Date().toISOString().slice(0, 10);
+  if (!label) return { error: "Describe the entry." };
+  if (!Number.isFinite(amount) || amount <= 0) return { error: "Amount must be a positive number." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "Date must be YYYY-MM-DD." };
+  await nightshift.mutateCompany(owned.company.id, (c) => {
+    c.ledger.push({ id: newId(), kind, label, amount: Math.round(amount * 100) / 100, date });
+    c.ledger.sort((a, b) => a.date.localeCompare(b.date));
+    if (kind === "revenue") c.status = "live";
+  });
+  revalidatePath(`${HOME}/${owned.company.slug}`, "layout");
+  return { ok: true };
+}
+
+export async function deleteLedgerEntry(fd: FormData) {
+  const owned = await ownedCompany(str(fd, "id"));
+  if (!owned) return;
+  const entryId = str(fd, "entryId");
+  await nightshift.mutateCompany(owned.company.id, (c) => {
+    c.ledger = c.ledger.filter((e) => e.id !== entryId);
+  });
+  revalidatePath(`${HOME}/${owned.company.slug}/workspace`);
+}

@@ -1,6 +1,8 @@
 import { reviews } from "@/lib/reviews/store";
 import { verifyStripeSignature } from "@/lib/reviews/billing";
 import { error, json } from "@/lib/api";
+import { nightshift } from "@/lib/nightshift/store";
+import { tierFromAmountCents } from "@/lib/nightshift/tiers";
 
 interface StripeEvent {
   type: string;
@@ -13,6 +15,7 @@ interface StripeEvent {
       status?: string;
       customer_email?: string | null;
       customer_details?: { email?: string | null } | null;
+      amount_total?: number | null;
     };
   };
 }
@@ -42,6 +45,15 @@ export async function POST(req: Request) {
         console.warn("[tapreview] checkout completed for unknown user", { ref: obj.client_reference_id, email });
         break;
       }
+      // Nightshift tiers are identified by their price; anything else is the TapReview Pro link.
+      const tier = tierFromAmountCents(obj.amount_total);
+      if (tier) {
+        await nightshift.setTier(user.id, tier.key, {
+          stripeCustomerId: obj.customer ?? undefined,
+          stripeSubscriptionId: obj.subscription ?? undefined,
+        });
+        break;
+      }
       await reviews.updateUser(user.id, {
         plan: "pro",
         stripeCustomerId: obj.customer ?? user.stripeCustomerId,
@@ -50,6 +62,11 @@ export async function POST(req: Request) {
       break;
     }
     case "customer.subscription.deleted": {
+      const sub = await nightshift.findSubscriptionByStripe(obj.id, obj.customer);
+      if (sub) {
+        await nightshift.setTier(sub.userId, "free", { stripeSubscriptionId: undefined });
+        break;
+      }
       const user =
         (obj.id && (await reviews.findUserByStripeSubscription(obj.id))) ||
         (obj.customer && (await reviews.findUserByStripeCustomer(obj.customer)));
@@ -57,6 +74,13 @@ export async function POST(req: Request) {
       break;
     }
     case "customer.subscription.updated": {
+      const sub = await nightshift.findSubscriptionByStripe(obj.id, obj.customer);
+      if (sub) {
+        if (obj.status && !["active", "trialing", "past_due"].includes(obj.status)) {
+          await nightshift.setTier(sub.userId, "free");
+        }
+        break;
+      }
       const user =
         (obj.id && (await reviews.findUserByStripeSubscription(obj.id))) ||
         (obj.customer && (await reviews.findUserByStripeCustomer(obj.customer)));
