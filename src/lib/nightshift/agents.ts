@@ -1,5 +1,6 @@
 import type { AgentKey, Company, CompanyDocument, DocumentKind, LedgerEntry } from "./types";
 import { DOCUMENT_LABELS } from "./types";
+import { inferMonthlyPriceCents } from "./product/pricing";
 
 export interface AgentContext {
   company: Company;
@@ -267,7 +268,10 @@ Mornings should start with coffee, not catch-up. ${c.name} handles ${c.idea.toLo
     schedule: "Each cycle",
     credits: 1,
     document: "outreach_sequence",
-    system: BASE_SYSTEM + " You write short, respectful cold emails: one clear reason to reply, no fake personalisation, under 120 words each.",
+    system:
+      BASE_SYSTEM +
+      " You write short, respectful cold emails: one clear reason to reply, no fake personalisation, under 120 words each. " +
+      "Sign every email as the company name only. Never use placeholders like [Your Name], [Name], or a Subject: line inside the body.",
     prompt: (ctx) =>
       `${brief(ctx)}\n\nWrite a 3-email outreach sequence for ${ctx.company.targetCustomer || "the target customer"}. For each email use a '### Email N: <subject line>' heading followed by the body in a fenced code block. Use {{name}} and {{company}} placeholders. Email 1: the pain and a one-line ask. Email 2 (3 days later): proof or a specific example. Email 3 (7 days later): a polite close with an easy out. Finish with a bullet list of 5 lead sources to add to the list.`,
     draft: (ctx) => {
@@ -488,6 +492,7 @@ export function landingPageHtml(c: Company): string {
   const idea = esc(c.idea);
   const customer = esc(c.targetCustomer || "busy teams");
   const description = esc(c.description || `${c.name} handles ${c.idea.toLowerCase()} so you can focus on the work only you can do.`);
+  const price = Math.round((inferMonthlyPriceCents(c.idea, c.description, c.targetCustomer) ?? 2900) / 100);
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -547,7 +552,7 @@ export function landingPageHtml(c: Company): string {
     <div class="step"><b>STEP 3</b><strong>Read your morning summary</strong><p>One short email: what got done, what needs you, and what happens next.</p></div>
   </div></section>
   <section id="pricing"><h2>Simple pricing</h2><div class="price">
-    <div>Monthly plan</div><div class="amt">$29<span style="font-size:16px;font-weight:500;color:var(--muted)">/month</span></div>
+    <div>Monthly plan</div><div class="amt">$${price}<span style="font-size:16px;font-weight:500;color:var(--muted)">/month</span></div>
     <ul><li>Unlimited nightly runs</li><li>Morning summary by email</li><li>Human support within one business day</li><li>14-day free trial, no card required</li></ul>
     <a class="btn" href="#join">Start free trial</a>
   </div></section>

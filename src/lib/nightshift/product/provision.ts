@@ -7,17 +7,28 @@ import { landingPageHtml } from "@/lib/nightshift/agents";
 import type { Company } from "@/lib/nightshift/types";
 import { wireLandingHtml } from "./html";
 import { appDir, productStore } from "./store";
+import { inferMonthlyPriceCents } from "./pricing";
 import type { CompanyProduct, StackHealth, StackResource } from "./types";
 
 export async function ensureProvisioned(company: Company): Promise<CompanyProduct> {
   const product = await productStore.ensure(company);
+  await syncPlanFromCopy(company);
   const existing = await productStore.readLanding(company.slug);
   if (!existing || !existing.includes("data-nightshift-product")) {
     const source = existing || company.websiteHtml || landingPageHtml(company);
     await publishLanding(company, source, company.websiteStatus !== "live");
   }
   await writeRepoSidecars(company, product);
-  return product;
+  return (await productStore.get(company.slug)) ?? product;
+}
+
+async function syncPlanFromCopy(company: Company, extra?: string) {
+  const inferred = inferMonthlyPriceCents(company.idea, company.description, company.targetCustomer, extra ?? "");
+  if (!inferred) return;
+  await productStore.update(company.slug, (p) => {
+    if (p.plan.priceCents === inferred) return;
+    p.plan.priceCents = inferred;
+  });
 }
 
 export async function publishLanding(company: Company, html: string, underConstruction: boolean) {
@@ -27,6 +38,12 @@ export async function publishLanding(company: Company, html: string, underConstr
     underConstruction,
   });
   await productStore.writeLanding(company.slug, wired);
+  const inferred = inferMonthlyPriceCents(company.idea, company.description, wired);
+  if (inferred) {
+    await productStore.update(company.slug, (p) => {
+      p.plan.priceCents = inferred;
+    });
+  }
   const product = await productStore.ensure(company);
   await writeRepoSidecars(company, product);
   return wired;

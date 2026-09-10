@@ -188,7 +188,7 @@ export function CompanyForm({
       <div className="grid gap-1.5">
         <Label htmlFor="externalUrl">Existing website (optional)</Label>
         <Input id="externalUrl" name="externalUrl" defaultValue={company?.externalUrl ?? ""} placeholder="https://" inputMode="url" />
-        <p className="text-xs text-muted-foreground">Leave empty and the Engineer builds one on the first cycle.</p>
+        <p className="text-xs text-muted-foreground">Leave empty and Nightshift hosts a live product page (waitlist + checkout) as soon as you save.</p>
       </div>
 
       {state.error && (

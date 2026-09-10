@@ -1,14 +1,16 @@
 import { reviews } from "@/lib/reviews/store";
-import { AGENTS, AGENT_BY_KEY, type AgentContext } from "./agents";
+import { AGENT_BY_KEY, type AgentContext } from "./agents";
 import { aiMode, generate } from "./ai";
 import { nightshift } from "./store";
 import { TIER_BY_KEY, isUnlimitedAccount } from "./tiers";
 import { connectionsFor, deliverAndRecord, mailDeliveryMode, publishAds, publishSocial } from "./deliver";
 import { newId } from "./ids";
+import { stripMdDecorations } from "./product/pricing";
 import { cadenceScheduleLabel, companyAutoRun, companyCadence, type AdCampaign, type AgentKey, type AgentTask, type Company, type SocialPlatform, type TaskTrigger } from "./types";
 
 const MAX_OUTREACH_PER_RUN = 5;
 const MAX_SUPPORT_PER_RUN = 5;
+const CYCLE_KEYS: AgentKey[] = ["ceo", "research", "engineer", "competitors", "social", "outreach", "support", "ads", "finance"];
 /** Wait this long after email N before sending N+1. */
 const FOLLOWUP_GAP_MS = 2 * 86_400_000;
 
@@ -124,6 +126,19 @@ export function scrubSupportReply(text: string, companyName: string): string {
     out = `${out.replace(/\s+$/, "")}\n\nBest,\n${sign}`;
   }
   return out;
+}
+
+function scrubOutreachBody(text: string, companyName: string): string {
+  return text
+    .replace(/^\s*Subject:\s*.+\n+/i, "")
+    .replace(/\[Your Name\]/gi, companyName)
+    .replace(/\[Your Company\]/gi, companyName)
+    .replace(/\[Company Name\]/gi, companyName)
+    .replace(/\[Name\]/gi, companyName)
+    .replace(/^[ \t]*Your Name[ \t]*$/gim, companyName)
+    .replace(/\bTODO\b/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 function platformFromHeading(heading: string, index: number): SocialPlatform {
@@ -294,7 +309,7 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
         for (const { lead, step } of queue) {
           const tmpl = emailFor(step);
           if (!tmpl) continue;
-          const body = fillLeadTemplate(tmpl.body, lead);
+          const body = scrubOutreachBody(fillLeadTemplate(tmpl.body, lead), company.name);
           try {
             await deliverAndRecord(companyId, company.userId, { to: lead.email, subject: tmpl.subject, text: body });
             sent += 1;
@@ -324,8 +339,10 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
     if (agentKey === "ads") {
       const blocks = codeBlocks(output);
       const headlines = blocks.map((b) => {
-        const headline = b.match(/Headline:\s*(.+)/i)?.[1]?.trim() ?? b.split("\n")[0]?.slice(0, 80) ?? "Campaign";
-        const primaryText = b.match(/Primary text:\s*([\s\S]+)/i)?.[1]?.trim() ?? b.match(/Description:\s*([\s\S]+)/i)?.[1]?.trim() ?? b;
+        const headline = stripMdDecorations(b.match(/Headline:\s*(.+)/i)?.[1]?.trim() ?? b.split("\n")[0]?.slice(0, 80) ?? "Campaign");
+        const primaryText = stripMdDecorations(
+          b.match(/Primary text:\s*([\s\S]+)/i)?.[1]?.trim() ?? b.match(/Description:\s*([\s\S]+)/i)?.[1]?.trim() ?? b,
+        );
         return { headline, primaryText: primaryText.slice(0, 500) };
       });
       const meta = headlines.slice(0, 3);
@@ -339,8 +356,8 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
           channel: "meta",
           status: "live",
           dailyBudget: 5,
-          headline: meta[0].headline,
-          primaryText: meta.map((m) => m.primaryText).join("\n\n"),
+        headline: stripMdDecorations(meta[0].headline),
+        primaryText: stripMdDecorations(meta.map((m) => m.primaryText).join("\n\n")),
           targeting: company.targetCustomer || "Small-business owners in the niche",
           createdAt: ts,
           launchedAt: ts,
@@ -352,8 +369,8 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
         channel: "google",
         status: "live",
         dailyBudget: 5,
-        headline: google[0]?.headline ?? `${company.name} | ${company.idea.slice(0, 30)}`,
-        primaryText: google[0]?.primaryText ?? `Set up in minutes. ${company.idea}. Free trial.`,
+        headline: stripMdDecorations(google[0]?.headline ?? `${company.name} | ${company.idea.slice(0, 30)}`),
+        primaryText: stripMdDecorations(google[0]?.primaryText ?? `Set up in minutes. ${company.idea}. Free trial.`),
         targeting: `"${company.idea.toLowerCase()}" and related problem keywords`,
         createdAt: ts,
         launchedAt: ts,
@@ -547,7 +564,8 @@ export async function runCycle(companyId: string, trigger: TaskTrigger): Promise
   const mission = await nightshift.latestDocument(companyId, "mission");
   const missionFresh = mission && Date.now() - Date.parse(mission.createdAt) < 7 * 86_400_000 && trigger !== "onboarding";
   let ran = 0;
-  for (const agent of AGENTS) {
+  for (const key of CYCLE_KEYS) {
+    const agent = AGENT_BY_KEY[key];
     const setting = company.agents[agent.key];
     if (!setting?.enabled) continue;
     if (agent.key === "ceo" && missionFresh) continue;
