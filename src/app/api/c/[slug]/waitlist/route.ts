@@ -5,13 +5,14 @@ import { addWaitlist, isValidEmail, normalizeEmail, productStore } from "@/lib/n
 import { ensureProvisioned } from "@/lib/nightshift/product/provision";
 import { sendWaitlistWelcome } from "@/lib/nightshift/marketing";
 import { newId } from "@/lib/nightshift/ids";
+import { redirectTo } from "@/lib/base-url";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const company = await nightshift.getCompanyBySlug(slug);
-  if (!company) return NextResponse.redirect(new URL("/nightshift", req.url), 303);
+  if (!company) return redirectTo("/nightshift");
   await ensureProvisioned(company);
 
   const contentType = req.headers.get("content-type") ?? "";
@@ -31,14 +32,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
   }
 
   if (!isValidEmail(email)) {
-    return NextResponse.redirect(new URL(`/c/${slug}/checkout?error=email`, req.url), 303);
+    return redirectTo(`/c/${slug}/checkout?error=email`);
   }
 
   const normalized = normalizeEmail(email);
   const existed = (await productStore.get(slug))?.waitlist.some((w) => w.email === normalized);
   const row = await addWaitlist(slug, { email, name, source });
   if ("error" in row) {
-    return NextResponse.redirect(new URL(`/c/${slug}/checkout?error=email`, req.url), 303);
+    return redirectTo(`/c/${slug}/checkout?error=email`);
   }
 
   await nightshift.mutateCompany(company.id, (c) => {
@@ -61,5 +62,5 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
   if (accept.includes("application/json")) {
     return NextResponse.json({ ok: true, id: row.id });
   }
-  return NextResponse.redirect(new URL(`/c/${slug}/joined`, req.url), 303);
+  return redirectTo(`/c/${slug}/joined`);
 }
