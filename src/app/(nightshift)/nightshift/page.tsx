@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Nightshift: AI that runs your company while you sleep",
+  title: { absolute: "Nightshift: AI that runs your company while you sleep" },
   description: "Describe a company. Nine AI agents research, market, sell, support and build it every night, and hand you a plan each morning.",
 };
 

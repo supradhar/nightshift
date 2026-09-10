@@ -1,8 +1,26 @@
-# TapReview
+# Nightshift + TapReview
 
-A self-serve micro-SaaS for local businesses: a smart review link and QR code that turns happy customers into Google reviews and routes unhappy ones to a private inbox. Free plan for one location, Pro at $19/month via Stripe. Built to be run at zero cost by one person.
+One Next.js app, three products, built to run at zero cost by one person:
 
-The same repo also contains **FlowForge**, a private automation engine for the owner (cron/webhook workflows with email and HTTP steps), protected behind `/admin`. It powers the low-rating alert emails and is available for selling automation setups as a service.
+- **Nightshift** (`/nightshift`): "AI that runs your company while you sleep." Describe a company in one sentence; nine scheduled AI agents (CEO, market research, competitor research, social media, email outreach, customer support, ad manager, finance, engineer) run every night, leave documents behind, publish a landing page, email leads, draft support replies and write a morning plan and evening summary. Tiered credits ($20 / $50 / $200 / $500 / $1,000 per month) via Stripe; bring your own model key or run in draft mode.
+- **TapReview** (`/`): a smart review link and QR code for local businesses that turns happy customers into Google reviews and routes unhappy ones to a private inbox. Free for one location, Pro at $19/month.
+- **FlowForge** (`/admin`): the owner's private automation engine (cron/webhook workflows with email and HTTP steps), password-protected. It powers alert emails and is sellable as an automation-setup service.
+
+## Nightshift in two minutes
+
+1. Sign up at `/signup?next=/nightshift/dashboard/new`, or log in and open `/nightshift`.
+2. Create a company: name, one-line idea, target customer, timezone, the hour the nightly cycle runs.
+3. The onboarding cycle starts immediately: mission, market research, competitor landscape, social content, outreach sequence, support playbook, finance report, landing page (live at `/nightshift/site/<slug>`), then your first morning plan. The dashboard refreshes as agents finish.
+4. Feed the agents real inputs in **Workspace**: paste leads (Outreach emails them when SMTP is connected), paste customer messages (Support drafts replies), log revenue and expenses (Finance reports on them).
+5. Every night at your chosen hour the whole team runs again and the morning plan is emailed to you. At 18:00 the CEO writes the evening summary. Run any agent, or the whole cycle, on demand.
+
+**Credits.** One credit = one nightly cycle or one on-demand agent run. Trial 10, Standard 20, Pro 50 (+ Ad Manager, 3 companies), Max 200, Max 2 500, Max 3 1,000; reset monthly. Put your own email in `NIGHTSHIFT_OWNER_EMAILS` and your account gets unlimited companies and credits, so running your own companies is free.
+
+**Models.** Set `AI_API_KEY` + `AI_BASE_URL` + `AI_MODEL` for any OpenAI-compatible API (Groq and Gemini have free tiers; OpenRouter has free models; Ollama runs locally with no key) or `ANTHROPIC_API_KEY`. With nothing set, agents run in draft mode and produce structured, editable drafts from the brief so the whole system can be used before spending anything.
+
+**Side effects.** Engineer publishes a self-contained HTML landing page (scripts stripped, served with a strict CSP). Outreach sends email 1 of the sequence to up to 5 new leads per run through your SMTP. Social POSTs drafted posts to `SOCIAL_WEBHOOK_URL` if set. Everything else is written to documents for you to act on.
+
+Set `PRIMARY_PRODUCT=nightshift` to serve the Nightshift landing page at `/`.
 
 ## What customers get
 
@@ -46,6 +64,11 @@ Copy `.env.example` to `.env.local`. Everything is optional for local use.
 | `SMTP_*` | Real email delivery for alerts. Without it, emails are logged (mock mode). |
 | `WEBHOOK_SECRET` | Protects automation webhook triggers. |
 | `FLOWFORGE_DATA_DIR` | Data directory (default `./data`). |
+| `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL` / `ANTHROPIC_API_KEY` | Model for Nightshift agents. Unset = draft mode. |
+| `NIGHTSHIFT_OWNER_EMAILS` | Accounts with unlimited Nightshift companies and credits. |
+| `SOCIAL_WEBHOOK_URL` | Where drafted social posts are POSTed for publishing. |
+| `STRIPE_LINK_STANDARD` … `STRIPE_LINK_MAX3` | Payment Links for the Nightshift tiers (prices must match; the webhook maps amount → tier). |
+| `PRIMARY_PRODUCT` | `nightshift` serves the Nightshift landing page at `/`. |
 
 ## Taking payments (10 minutes, free)
 
@@ -115,18 +138,21 @@ Realistic maths: at $19/month, 50 Pro customers is ~$950 MRR. Free-to-Pro conver
 ```
 src/
   app/
-    (product)/            landing, signup, login, dashboard, billing
+    (product)/            TapReview landing, signup, login, dashboard, billing
+    (nightshift)/         Nightshift landing, company dashboards, billing, public generated sites
     (public)/r/[slug]/    customer-facing rating page
     (admin)/              FlowForge owner area (/admin, /workflows, /runs, /monetize)
     (auth)/admin/login/   owner password login
     api/                  route handlers
   components/reviews/     TapReview UI
+  components/nightshift/  Nightshift UI (markdown renderer, run controls, forms)
   components/             FlowForge UI + shadcn/ui primitives
-  lib/reviews/            store, auth, actions, billing, types
+  lib/reviews/            store, auth, actions, billing, types (accounts are shared by both products)
+  lib/nightshift/         agents (prompts + drafts), runner, scheduler, AI client, store, tiers, actions
   lib/engine/             automation engine (store, executor, scheduler, templates)
   lib/json-db.ts          atomic JSON file persistence
-  proxy.ts                admin route guard
-  instrumentation.ts      arms cron schedules on boot
+  proxy.ts                admin route guard + primary-product switch
+  instrumentation.ts      arms cron schedules and the Nightshift hourly scheduler on boot
 ```
 
 Stack: Next.js 16 (App Router, Server Actions), TypeScript, Tailwind CSS 4, shadcn/ui, qrcode, croner, nodemailer.

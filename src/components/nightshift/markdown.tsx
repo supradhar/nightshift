@@ -145,7 +145,7 @@ function renderBlock(b: Block, key: number): ReactNode {
   }
 }
 
-const INLINE_RE = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\((?:https?:\/\/|mailto:|\/)[^)\s]+\)|\*[^*\s][^*]*\*|_[^_\s][^_]*_)/g;
+const INLINE_RE = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\((?:https?:\/\/|mailto:|\/)[^)\s]+\)|\*[^*\s][^*]*\*)/g;
 
 function inline(text: string): ReactNode {
   const parts = text.split(INLINE_RE);
@@ -167,9 +167,7 @@ function inline(text: string): ReactNode {
         </a>
       );
     }
-    if ((part.startsWith("*") && part.endsWith("*")) || (part.startsWith("_") && part.endsWith("_"))) {
-      return <em key={i}>{part.slice(1, -1)}</em>;
-    }
+    if (part.startsWith("*") && part.endsWith("*")) return <em key={i}>{part.slice(1, -1)}</em>;
     return <Fragment key={i}>{part}</Fragment>;
   });
 }

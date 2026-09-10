@@ -45,12 +45,25 @@ export function localClock(tz: string): { date: string; hour: number } {
   }
 }
 
+/** First prose line of a Markdown document (skips headings, tables and fenced code), lightly de-formatted. */
 function summarize(markdown: string): string {
-  const lines = markdown
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l && !l.startsWith("#") && !l.startsWith("```") && !l.startsWith("|"));
-  const first = (lines[0] ?? "").replace(/[*_`>#-]/g, "").trim();
+  let inCode = false;
+  let first = "";
+  for (const raw of markdown.split("\n")) {
+    const line = raw.trim();
+    if (line.startsWith("```")) {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode || !line || line.startsWith("#") || line.startsWith("|")) continue;
+    first = line;
+    break;
+  }
+  first = first
+    .replace(/^([-*•]|\d+[.)])\s+/, "")
+    .replace(/\*\*|__|`/g, "")
+    .replace(/^>\s*/, "")
+    .trim();
   return first.length > 180 ? `${first.slice(0, 177)}...` : first || "Completed.";
 }
 
@@ -138,8 +151,8 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
     const ctx = await buildContext(company);
     const generated = await generate({ system: agent.system, prompt: agent.prompt(ctx), maxTokens: agentKey === "engineer" ? 6000 : 2200 });
     const actions: string[] = [];
-    if (!generated) actions.push("Draft mode: add an AI key to get model-written output.");
     let output = generated ?? agent.draft(ctx);
+    let summary: string | undefined;
 
     if (agentKey === "engineer") {
       const html = sanitizeHtml(output);
@@ -149,11 +162,13 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
         c.websiteStatus = "live";
       });
       actions.push("Published a new version of the landing page.");
+      summary = "Rebuilt and published the landing page from the current offer.";
       output = `# Landing page updated\n\nThe Engineer rebuilt the landing page from the current mission, research and offer.\n\n- Size: ${(html.length / 1024).toFixed(1)} KB, single self-contained HTML file\n- No external scripts or trackers\n- Open it from the Website card on the dashboard\n\nTo publish elsewhere, download the HTML and upload it to any static host (Netlify, Cloudflare Pages, GitHub Pages).`;
     }
 
     if (agentKey === "social") {
       const posts = codeBlocks(output);
+      summary = posts.length ? `Wrote ${posts.length} posts for X, LinkedIn and Instagram plus a 7-day theme calendar.` : undefined;
       const hook = process.env.SOCIAL_WEBHOOK_URL;
       if (hook && posts.length) {
         try {
@@ -177,6 +192,7 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
       const pending = (fresh?.leads ?? []).filter((l) => !l.contactedAt).slice(0, MAX_OUTREACH_PER_RUN);
       const first = codeBlocks(output)[0];
       const subject = output.match(/###\s*Email 1:\s*(.+)/)?.[1]?.trim() ?? `Quick question about ${company.idea}`;
+      summary = `Wrote a 3-email sequence for ${company.targetCustomer || "the target customer"}.`;
       if (!pending.length) {
         actions.push("No new leads in the list. Add leads in Workspace to start sending.");
       } else if (emailMode() !== "smtp") {
@@ -223,6 +239,9 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
         });
       }
       if (waiting.length) actions.push(`Drafted replies to ${waiting.length} inbox message${waiting.length === 1 ? "" : "s"}.`);
+      summary = waiting.length
+        ? `Updated the support playbook and drafted ${waiting.length} repl${waiting.length === 1 ? "y" : "ies"} for your review.`
+        : "Updated the support playbook and FAQ. Inbox is clear.";
     }
 
     await nightshift.addDocument({
@@ -236,7 +255,7 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
       c.agents[agentKey] = { ...c.agents[agentKey], lastRunAt: new Date().toISOString() };
       c.status = refreshStatus(c);
     });
-    return (await nightshift.finishTask(task.id, { status: "done", summary: summarize(output), output, actions }))!;
+    return (await nightshift.finishTask(task.id, { status: "done", summary: summary ?? summarize(output), output, actions }))!;
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     console.error(`[nightshift] ${agent.name} failed for ${company.name}:`, message);
@@ -248,8 +267,9 @@ async function writeReport(company: Company, kind: "morning_plan" | "evening_sum
   const label = kind === "morning_plan" ? "Morning plan" : "Evening summary";
   const task = await nightshift.startTask({ companyId: company.id, agent: "ceo", title: `CEO: ${label.toLowerCase()}`, trigger, credits: 0 });
   try {
-    const since = Date.now() - 24 * 3_600_000;
-    const tasks = (await nightshift.listTasks(company.id, 40)).filter((t) => t.id !== task.id && Date.parse(t.startedAt) >= since);
+    // Report on everything since the previous cycle finished (or the last 24h for a brand-new company).
+    const since = company.lastCycleAt ? Date.parse(company.lastCycleAt) : Date.now() - 24 * 3_600_000;
+    const tasks = (await nightshift.listTasks(company.id, 60)).filter((t) => t.id !== task.id && Date.parse(t.startedAt) >= since);
     const ctx = await buildContext(company);
     const activity = tasks
       .map((t) => `- ${AGENT_BY_KEY[t.agent].name}: ${t.status === "done" ? t.summary : `${t.status}${t.error ? ` (${t.error})` : ""}`}${t.actions?.length ? ` [${t.actions.join("; ")}]` : ""}`)

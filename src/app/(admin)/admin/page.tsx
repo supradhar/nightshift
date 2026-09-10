@@ -14,6 +14,9 @@ import { templates } from "@/lib/engine/templates";
 import { reviews } from "@/lib/reviews/store";
 import { paymentsConfigured } from "@/lib/reviews/billing";
 import { PRO_PRICE } from "@/lib/reviews/types";
+import { nightshift } from "@/lib/nightshift/store";
+import { nightshiftSchedulerStatus } from "@/lib/nightshift/scheduler";
+import { aiLabel, aiMode } from "@/lib/nightshift/ai";
 import { describeTrigger, relativeTime } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +33,8 @@ export default async function DashboardPage() {
     store.listRuns({ limit: 8 }),
     reviews.overview(),
   ]);
+  const nightshiftStats = await nightshift.overview();
+  const ns = nightshiftSchedulerStatus();
   const mrr = product.pro * Number(PRO_PRICE.replace(/[^0-9.]/g, ""));
   const status = engineStatus();
   const nextJob = status.scheduledJobs
@@ -72,6 +77,28 @@ export default async function DashboardPage() {
           <Metric label="MRR" value={`$${mrr}`} />
           <Metric label="Locations" value={product.locations} />
           <Metric label="Ratings → Google" value={`${product.ratings} → ${product.googleClicks}`} />
+        </CardContent>
+      </Card>
+
+      <Card className="border-violet-500/40 bg-violet-500/5">
+        <CardHeader>
+          <CardTitle>Nightshift — AI that runs companies overnight</CardTitle>
+          <CardDescription>
+            {aiMode() === "draft"
+              ? "Agents run in draft mode. Add AI_API_KEY (Groq, OpenRouter, Gemini, OpenAI) or ANTHROPIC_API_KEY for model-written work."
+              : `Model: ${aiLabel()}. Scheduler ${ns.running ? "running" : "stopped"}; next hourly tick ${ns.nextTick ? relativeTime(ns.nextTick) : "—"}.`}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <Metric label="Companies" value={nightshiftStats.companies} />
+          <Metric label="Paying plans" value={nightshiftStats.paying} />
+          <Metric label="MRR" value={`$${nightshiftStats.mrr}`} />
+          <Metric label="Agent tasks" value={nightshiftStats.tasks} />
+          <div className="flex items-end">
+            <Button variant="outline" size="sm" render={<Link href="/nightshift" />}>
+              Open Nightshift
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
