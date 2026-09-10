@@ -4,7 +4,7 @@ import { ArrowRightIcon, GlobeIcon, MoonStarIcon, PlusIcon } from "lucide-react"
 import { requireNightshiftUser } from "@/lib/nightshift/page-helpers";
 import { nightshift } from "@/lib/nightshift/store";
 import { creditState } from "@/lib/nightshift/runner";
-import { cadenceScheduleLabel, STATUS_LABELS, WEBSITE_LABELS } from "@/lib/nightshift/types";
+import { cadenceScheduleLabel, STATUS_LABELS, WEBSITE_LABELS, cycleQueued } from "@/lib/nightshift/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
@@ -16,7 +16,9 @@ export default async function CompaniesPage() {
   if (!companies.length) redirect("/nightshift/dashboard/new?first=1");
   const credits = await creditState(user.id);
   const canAdd = credits.unlimited || companies.length < credits.tier.companies;
-  const runningById = new Map(await Promise.all(companies.map(async (c) => [c.id, await nightshift.hasRunningTask(c.id)] as const)));
+  const runningById = new Map(
+    await Promise.all(companies.map(async (c) => [c.id, (await nightshift.hasRunningTask(c.id)) || cycleQueued(c)] as const)),
+  );
 
   return (
     <div className="grid gap-6">

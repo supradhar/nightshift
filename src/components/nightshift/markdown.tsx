@@ -56,10 +56,17 @@ function parseBlocks(src: string): Block[] {
     if (/^\s*([-*•]|\d+[.)])\s+/.test(line)) {
       const ordered = /^\s*\d+[.)]\s+/.test(line);
       const items: string[] = [];
-      while (i < lines.length && /^\s*([-*•]|\d+[.)])\s+/.test(lines[i])) {
+      while (i < lines.length) {
+        while (i < lines.length && !lines[i].trim()) i += 1;
+        if (i >= lines.length) break;
+        const nextOrdered = /^\s*\d+[.)]\s+/.test(lines[i]);
+        const nextBullet = /^\s*[-*•]\s+/.test(lines[i]);
+        if (ordered ? !nextOrdered : !nextBullet) break;
         let item = lines[i].replace(/^\s*([-*•]|\d+[.)])\s+/, "");
         i += 1;
-        while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !/^\s*([-*•]|\d+[.)])\s+/.test(lines[i])) item += ` ${lines[i++].trim()}`;
+        while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !/^\s*([-*•]|\d+[.)])\s+/.test(lines[i])) {
+          item += ` ${lines[i++].trim()}`;
+        }
         items.push(item);
       }
       blocks.push({ type: "list", ordered, items });
@@ -104,12 +111,22 @@ function renderBlock(b: Block, key: number): ReactNode {
       );
     case "list":
       return b.ordered ? (
-        <ol key={key} className="grid list-decimal gap-1.5 pl-6">
-          {b.items.map((it, j) => <li key={j}>{inline(it)}</li>)}
+        <ol key={key} className="space-y-1.5 pl-0">
+          {b.items.map((it, j) => (
+            <li key={j} className="flex gap-2">
+              <span className="w-5 shrink-0 font-medium tabular-nums">{j + 1}.</span>
+              <span className="min-w-0">{inline(it)}</span>
+            </li>
+          ))}
         </ol>
       ) : (
-        <ul key={key} className="grid list-disc gap-1.5 pl-6">
-          {b.items.map((it, j) => <li key={j}>{inline(it)}</li>)}
+        <ul key={key} className="space-y-1.5 pl-0">
+          {b.items.map((it, j) => (
+            <li key={j} className="flex gap-2">
+              <span className="w-5 shrink-0 text-muted-foreground">•</span>
+              <span className="min-w-0">{inline(it)}</span>
+            </li>
+          ))}
         </ul>
       );
     case "code":

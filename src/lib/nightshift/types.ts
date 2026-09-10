@@ -73,6 +73,13 @@ export function cadenceScheduleLabel(c: {
   return "24/7 auto";
 }
 
+/** True while a cycle is queued (before the first agent task exists). */
+export function cycleQueued(c: { pendingCycleAt?: string }): boolean {
+  if (!c.pendingCycleAt) return false;
+  const at = Date.parse(c.pendingCycleAt);
+  return Number.isFinite(at) && Date.now() - at < 10 * 60_000;
+}
+
 export interface Lead {
   id: string;
   name: string;
@@ -191,6 +198,8 @@ export interface Company {
   /** Local date (YYYY-MM-DD) of the last finished cycle. */
   lastCycleDate?: string;
   lastSummaryDate?: string;
+  /** Set just before a cycle is queued so the UI shows work immediately. */
+  pendingCycleAt?: string;
   leads: Lead[];
   inbox: InboxMessage[];
   ledger: LedgerEntry[];

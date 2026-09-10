@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ExternalLinkIcon } from "lucide-react";
 import { loadOwnedCompany } from "@/lib/nightshift/page-helpers";
 import { nightshift } from "@/lib/nightshift/store";
-import { STATUS_LABELS } from "@/lib/nightshift/types";
+import { STATUS_LABELS, cycleQueued } from "@/lib/nightshift/types";
 import { RunCycleButton } from "@/components/nightshift/run-controls";
 import { CompanyTabs } from "@/components/nightshift/company-tabs";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 export default async function CompanyLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { company } = await loadOwnedCompany(slug);
-  const running = await nightshift.hasRunningTask(company.id);
+  const running = (await nightshift.hasRunningTask(company.id)) || cycleQueued(company);
   const base = `/nightshift/dashboard/${company.slug}`;
   const siteHref = company.websiteHtml ? `/nightshift/site/${company.slug}` : company.externalUrl;
 

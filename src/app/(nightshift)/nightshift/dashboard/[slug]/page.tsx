@@ -45,7 +45,7 @@ export default async function CompanyOverview({
 
   return (
     <div className="grid gap-6">
-      <LiveRefresh active={running} />
+      <LiveRefresh active={running || welcome} />
 
       {welcome && (
         <Alert>

@@ -2,6 +2,7 @@ import { loadOwnedCompany } from "@/lib/nightshift/page-helpers";
 import { nightshift } from "@/lib/nightshift/store";
 import { TaskFeed } from "@/components/nightshift/task-feed";
 import { LiveRefresh } from "@/components/nightshift/run-controls";
+import { cycleQueued } from "@/lib/nightshift/types";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,7 @@ export default async function ActivityPage({ params }: { params: Promise<{ slug:
 
   return (
     <div className="grid gap-6">
-      <LiveRefresh active={running} />
+      <LiveRefresh active={running || cycleQueued(company)} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">Activity</h2>

@@ -101,11 +101,10 @@ export async function createCompany(_prev: FormState, fd: FormData): Promise<For
   if ("error" in briefs) return { error: briefs.error };
 
   const company = await nightshift.createCompany({ userId: user.id, ...parsed.value });
-  if (briefs.files.length) {
-    await nightshift.mutateCompany(company.id, (c) => {
-      c.briefFiles.push(...briefs.files);
-    });
-  }
+  await nightshift.mutateCompany(company.id, (c) => {
+    if (briefs.files.length) c.briefFiles.push(...briefs.files);
+    c.pendingCycleAt = new Date().toISOString();
+  });
   after(async () => {
     await runCycle(company.id, "onboarding");
   });
@@ -129,6 +128,9 @@ export async function updateCompany(_prev: FormState, fd: FormData): Promise<For
     });
   }
   if (shouldKickCycle(owned.company, parsed.value) && !(await nightshift.hasRunningTask(owned.company.id))) {
+    await nightshift.mutateCompany(owned.company.id, (c) => {
+      c.pendingCycleAt = new Date().toISOString();
+    });
     after(async () => {
       await runCycle(owned.company.id, "schedule").catch((err) => console.error("[nightshift] cadence kick failed:", err));
     });
@@ -192,6 +194,9 @@ export async function runCycleNow(_prev: RunState, fd: FormData): Promise<RunSta
   const state = await creditState(owned.userId);
   if (state.remaining < 1) return { error: "No credits left this month. Upgrade to keep going." };
 
+  await nightshift.mutateCompany(owned.company.id, (c) => {
+    c.pendingCycleAt = new Date().toISOString();
+  });
   after(async () => {
     await runCycle(owned.company.id, "manual");
   });

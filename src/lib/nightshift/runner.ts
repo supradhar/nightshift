@@ -349,8 +349,8 @@ async function writeReport(company: Company, kind: "morning_plan" | "evening_sum
     const leadsLeft = company.leads.filter((l) => !l.contactedAt).length;
     const prompt =
       kind === "morning_plan"
-        ? `${activityBrief(ctx)}\n\nOvernight activity:\n${activity || "- (nothing ran)"}\n\nInbox replies awaiting the owner's approval: ${inboxWaiting}. Leads not yet contacted: ${leadsLeft}.\n\nWrite the founder's morning plan for today: a 3-sentence "What happened overnight", then "Top 3 things only you can do today" (numbered, each with a time estimate), then "What the agents will do tonight", then "One question to answer" that would unblock the most progress. Under 350 words.`
-        : `${activityBrief(ctx)}\n\nToday's activity:\n${activity || "- (nothing ran)"}\n\nWrite the evening summary: what got done, what changed in the numbers, what is blocked, and tonight's plan. Under 250 words.`;
+        ? `${activityBrief(ctx)}\n\nLast cycle activity:\n${activity || "- (nothing ran)"}\n\nInbox replies awaiting the owner's approval: ${inboxWaiting}. Leads not yet contacted: ${leadsLeft}.\n\nWrite the founder's plan for today: a short "What happened" covering this cycle, then "Top 3 things only you can do today" numbered 1/2/3 with a time estimate each, then "What the agents will do next", then "One question to answer" that would unblock the most progress. Do not assume the work only happens at night. Under 350 words.`
+        : `${activityBrief(ctx)}\n\nToday's activity:\n${activity || "- (nothing ran)"}\n\nWrite the evening summary: what got done, what changed in the numbers, what is blocked, and what the next cycle will do. Under 250 words.`;
     const generated = await generate({ system: AGENT_BY_KEY.ceo.system, prompt, maxTokens: 1200 });
     const output = generated ?? draftReport(company, kind, tasks, { inboxWaiting, leadsLeft });
     await nightshift.addDocument({ companyId: company.id, kind, title: `${label}: ${ctx.dateLabel}`, content: output, agent: "ceo" });
@@ -431,6 +431,9 @@ function nextCycleLine(company: Company): string {
 export async function runCycle(companyId: string, trigger: TaskTrigger): Promise<{ ran: number; error?: string }> {
   const company = await nightshift.getCompany(companyId);
   if (!company) return { ran: 0, error: "Company not found." };
+  await nightshift.mutateCompany(companyId, (c) => {
+    c.pendingCycleAt = undefined;
+  });
   if (await nightshift.hasRunningTask(companyId)) return { ran: 0, error: "A cycle is already running." };
 
   try {

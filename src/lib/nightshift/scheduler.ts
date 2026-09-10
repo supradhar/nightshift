@@ -11,7 +11,7 @@ interface State {
 
 const EVENING_HOUR = 18;
 /** Bump so HMR / restarts replace an older cron (hourly tick used to live here). */
-const SCHEDULER_VERSION = 3;
+const SCHEDULER_VERSION = 4;
 
 const g = globalThis as unknown as { __nightshiftScheduler?: State };
 
@@ -37,6 +37,7 @@ async function tick() {
   const companies = await nightshift.allCompanies();
   for (const c of companies) {
     try {
+      if (await nightshift.hasRunningTask(c.id)) continue;
       if (dueForCycle(c)) {
         const credits = await creditState(c.userId);
         if (!credits.unlimited && credits.remaining < 1) continue;

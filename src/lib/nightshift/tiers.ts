@@ -21,7 +21,7 @@ export const TIERS: Tier[] = [
     companies: 1,
     credits: 10,
     ads: false,
-    blurb: "Enough for one company and a few nights of agent work. No card needed.",
+    blurb: "Enough for one company and a few cycles of agent work. No card needed.",
   },
   {
     key: "standard",
