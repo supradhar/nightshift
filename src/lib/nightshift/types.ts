@@ -93,6 +93,16 @@ export interface AdCampaign {
   launchedAt?: string;
 }
 
+/** A file the founder uploaded as part of the company brief. */
+export interface BriefFile {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  text: string;
+  uploadedAt: string;
+}
+
 export interface AccountConnections {
   userId: string;
   resendApiKey?: string;
@@ -111,7 +121,7 @@ export interface Company {
   userId: string;
   slug: string;
   name: string;
-  /** One-line idea, e.g. "AI bookkeeping for Etsy sellers". */
+  /** Idea and offer — any length. */
   idea: string;
   description: string;
   targetCustomer: string;
@@ -136,6 +146,8 @@ export interface Company {
   sent: SentEmail[];
   posts: SocialPost[];
   campaigns: AdCampaign[];
+  /** Founder-uploaded PDFs, Word docs, notes — agents read these on every run. */
+  briefFiles: BriefFile[];
   createdAt: string;
   updatedAt: string;
 }

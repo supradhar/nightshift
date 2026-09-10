@@ -11,6 +11,7 @@ import { newId } from "./ids";
 import { AGENT_KEYS, type AgentKey, type Company, type Lead, type TierKey } from "./types";
 import { TIER_BY_KEY } from "./tiers";
 import { createStripeCheckoutSession, selfCheckoutEnabled, stripeSecretConfigured, tierCheckoutUrl } from "./billing";
+import { extractBriefFiles } from "./brief-files";
 import { deliverAndRecord } from "./deliver";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -44,17 +45,17 @@ async function ownedCompany(id: string): Promise<{ company: Company; userId: str
 }
 
 function companyFields(fd: FormData) {
-  const name = str(fd, "name").slice(0, 60);
-  const idea = str(fd, "idea").slice(0, 160);
-  const description = str(fd, "description").slice(0, 1200);
-  const targetCustomer = str(fd, "targetCustomer").slice(0, 160);
+  const name = str(fd, "name").slice(0, 120);
+  const idea = str(fd, "idea");
+  const description = str(fd, "description");
+  const targetCustomer = str(fd, "targetCustomer");
   const timezone = str(fd, "timezone") || "UTC";
   const runHour = Math.min(23, Math.max(0, Number.parseInt(str(fd, "runHour") || "2", 10) || 0));
   let externalUrl = str(fd, "externalUrl");
   if (externalUrl && !/^https?:\/\//i.test(externalUrl)) externalUrl = `https://${externalUrl}`;
 
   if (name.length < 2) return { error: "Give the company a name." } as const;
-  if (idea.length < 8) return { error: "Describe the idea in one line, e.g. 'Bookkeeping for Etsy sellers, done nightly'." } as const;
+  if (idea.length < 8) return { error: "Describe the idea — a sentence or as much as you have." } as const;
   if (!validTimezone(timezone)) return { error: "Pick a valid timezone." } as const;
   if (externalUrl) {
     try {
@@ -80,8 +81,15 @@ export async function createCompany(_prev: FormState, fd: FormData): Promise<For
   }
   const parsed = companyFields(fd);
   if ("error" in parsed) return { error: parsed.error };
+  const briefs = await extractBriefFiles(fd);
+  if ("error" in briefs) return { error: briefs.error };
 
   const company = await nightshift.createCompany({ userId: user.id, ...parsed.value });
+  if (briefs.files.length) {
+    await nightshift.mutateCompany(company.id, (c) => {
+      c.briefFiles.push(...briefs.files);
+    });
+  }
   after(async () => {
     await runCycle(company.id, "onboarding");
   });
@@ -93,12 +101,29 @@ export async function updateCompany(_prev: FormState, fd: FormData): Promise<For
   if (!owned) return { error: "Company not found." };
   const parsed = companyFields(fd);
   if ("error" in parsed) return { error: parsed.error };
+  const briefs = await extractBriefFiles(fd);
+  if ("error" in briefs) return { error: briefs.error };
   await nightshift.updateCompany(owned.company.id, {
     ...parsed.value,
     websiteStatus: parsed.value.externalUrl || owned.company.websiteHtml ? "live" : owned.company.websiteStatus,
   });
+  if (briefs.files.length) {
+    await nightshift.mutateCompany(owned.company.id, (c) => {
+      c.briefFiles.push(...briefs.files);
+    });
+  }
   revalidatePath(`${HOME}/${owned.company.slug}`, "layout");
   return { ok: true };
+}
+
+export async function deleteBriefFile(fd: FormData) {
+  const owned = await ownedCompany(str(fd, "id"));
+  if (!owned) return;
+  const fileId = str(fd, "fileId");
+  await nightshift.mutateCompany(owned.company.id, (c) => {
+    c.briefFiles = c.briefFiles.filter((f) => f.id !== fileId);
+  });
+  revalidatePath(`${HOME}/${owned.company.slug}`, "layout");
 }
 
 export async function deleteCompany(fd: FormData) {

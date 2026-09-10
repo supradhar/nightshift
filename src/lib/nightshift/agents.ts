@@ -37,15 +37,20 @@ function brief(ctx: AgentContext): string {
     .slice(0, 6)
     .map((d) => `### ${DOCUMENT_LABELS[d.kind]} (${d.createdAt.slice(0, 10)})\n${d.content.slice(0, 1800)}`)
     .join("\n\n");
+  const uploads = (c.briefFiles ?? [])
+    .slice(0, 12)
+    .map((f) => `### Uploaded file: ${f.name}\n${f.text.slice(0, 16_000)}`)
+    .join("\n\n");
   return [
     `Company: ${c.name}`,
-    `Idea: ${c.idea}`,
-    c.description && `Description: ${c.description}`,
+    `Idea:\n${c.idea.slice(0, 80_000)}`,
+    c.description && `Description:\n${c.description.slice(0, 40_000)}`,
     c.targetCustomer && `Target customer: ${c.targetCustomer}`,
     `Stage: ${c.status}; website: ${c.websiteStatus}${c.externalUrl ? ` (${c.externalUrl})` : ""}`,
     `Today: ${ctx.dateLabel}`,
     ctx.recent.length ? `Recent activity:\n- ${ctx.recent.slice(0, 8).join("\n- ")}` : "",
-    docs ? `Existing documents:\n\n${docs}` : "No documents exist yet.",
+    uploads ? `Founder-uploaded documents (treat as source of truth; do not contradict them):\n\n${uploads}` : "",
+    docs ? `Existing agent documents:\n\n${docs}` : "No agent documents exist yet.",
   ]
     .filter(Boolean)
     .join("\n\n");

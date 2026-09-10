@@ -42,6 +42,7 @@ function hydrateCompany(c: Company): Company {
   c.sent ??= [];
   c.posts ??= [];
   c.campaigns ??= [];
+  c.briefFiles ??= [];
   return c;
 }
 
@@ -86,6 +87,7 @@ export const nightshift = {
         sent: [],
         posts: [],
         campaigns: [],
+        briefFiles: [],
         createdAt: ts,
         updatedAt: ts,
       };

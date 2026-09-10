@@ -18,8 +18,8 @@ export default async function NewCompanyPage({ searchParams }: { searchParams: P
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">{first ? "Start your first company" : "New company"}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          One sentence is enough. The moment you save, the CEO writes the mission, the researchers map the market, the
-          Engineer publishes a landing page and you get your first morning plan. It takes a minute or two.
+          Write as much as you have, and attach PDFs, Word docs or notes. The moment you save, the agents start from that
+          brief: mission, research, landing page, morning plan.
         </p>
       </div>
 
