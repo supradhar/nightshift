@@ -2,12 +2,19 @@ import { randomUUID } from "node:crypto";
 import { createJsonDb } from "@/lib/json-db";
 import type { Feedback, Location, LocationStats, ReviewEvent, Session, User } from "./types";
 
+interface PasswordReset {
+  token: string;
+  userId: string;
+  expiresAt: string;
+}
+
 interface Shape {
   users: User[];
   sessions: Session[];
   locations: Location[];
   events: ReviewEvent[];
   feedback: Feedback[];
+  resets: PasswordReset[];
 }
 
 const db = createJsonDb<Shape>("tapreview.json", () => ({
@@ -16,6 +23,7 @@ const db = createJsonDb<Shape>("tapreview.json", () => ({
   locations: [],
   events: [],
   feedback: [],
+  resets: [],
 }));
 
 const MAX_EVENTS = 50_000;
@@ -98,6 +106,36 @@ export const reviews = {
       d.sessions = d.sessions.filter((x) => x.token !== token);
     });
   },
+  async deleteUserSessions(userId: string) {
+    await db.update((d) => {
+      d.sessions = d.sessions.filter((x) => x.userId !== userId);
+    });
+  },
+
+  // ---- password resets ----
+  async createPasswordReset(userId: string): Promise<PasswordReset> {
+    return db.update((d) => {
+      d.resets = d.resets.filter((r) => r.userId !== userId && r.expiresAt > now());
+      const reset: PasswordReset = {
+        token: randomUUID().replace(/-/g, "") + randomUUID().replace(/-/g, ""),
+        userId,
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      };
+      d.resets.push(reset);
+      return reset;
+    });
+  },
+  async consumePasswordReset(token: string): Promise<PasswordReset | undefined> {
+    return db.update((d) => {
+      const reset = d.resets.find((r) => r.token === token && r.expiresAt > now());
+      d.resets = d.resets.filter((r) => r.token !== token);
+      return reset;
+    });
+  },
+  async peekPasswordReset(token: string) {
+    const d = await db.read();
+    return d.resets.find((r) => r.token === token && r.expiresAt > now());
+  },
 
   // ---- locations ----
   async listLocations(userId: string) {
@@ -140,9 +178,9 @@ export const reviews = {
   },
 
   // ---- events & feedback ----
-  async recordEvent(locationId: string, type: ReviewEvent["type"], rating?: number) {
+  async recordEvent(locationId: string, type: ReviewEvent["type"], rating?: number, src?: string) {
     await db.update((d) => {
-      d.events.push({ id: randomUUID(), locationId, type, rating, ts: now() });
+      d.events.push({ id: randomUUID(), locationId, type, rating, src: src || undefined, ts: now() });
       if (d.events.length > MAX_EVENTS) d.events = d.events.slice(-MAX_EVENTS);
     });
   },
@@ -179,7 +217,17 @@ export const reviews = {
       }
     }
     const recent = events.filter((e) => Date.parse(e.ts) >= since);
+    const sources = new Map<string, { src: string; views: number; ratings: number; googleClicks: number }>();
+    for (const e of events) {
+      const key = e.src || "link";
+      const row = sources.get(key) ?? { src: key, views: 0, ratings: 0, googleClicks: 0 };
+      if (e.type === "view") row.views += 1;
+      else if (e.type === "rating") row.ratings += 1;
+      else row.googleClicks += 1;
+      sources.set(key, row);
+    }
     return {
+      bySource: [...sources.values()].sort((a, b) => b.views - a.views),
       views: events.filter((e) => e.type === "view").length,
       ratings,
       googleClicks: events.filter((e) => e.type === "google_click").length,

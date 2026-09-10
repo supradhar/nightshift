@@ -1,0 +1,22 @@
+# systemd unit for a plain VM (Oracle Cloud Always Free, any Ubuntu box).
+#   sudo cp deploy/tapreview.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now tapreview
+# Assumes the repo is cloned to /opt/tapreview, `pnpm install && pnpm build` has run,
+# and secrets live in /opt/tapreview/.env.local.
+[Unit]
+Description=TapReview + FlowForge (Next.js)
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/tapreview
+EnvironmentFile=/opt/tapreview/.env.local
+Environment=NODE_ENV=production
+Environment=PORT=4820
+ExecStart=/usr/bin/env pnpm start
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

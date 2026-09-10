@@ -14,12 +14,14 @@ export function RatingFlow({
   googleReviewUrl,
   accent: accentKey,
   preview,
+  src,
 }: {
   slug: string;
   name: string;
   googleReviewUrl: string;
   accent: string;
   preview: boolean;
+  src?: string;
 }) {
   const a = accent(accentKey);
   const [stage, setStage] = useState<Stage>("rate");
@@ -37,7 +39,7 @@ export function RatingFlow({
       : fetch(`/api/r/${slug}/${path}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
+          body: JSON.stringify({ ...(body as object), src }),
           keepalive: true,
         });
 

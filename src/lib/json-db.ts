@@ -16,11 +16,21 @@ export function createJsonDb<T extends object>(fileName: string, empty: () => T)
   g[key] ??= {};
   const slot = g[key];
 
+  /** Fill in collections added after the file (or the HMR-cached object) was created. */
+  function withDefaults(data: T): T {
+    const defaults = empty() as Record<string, unknown>;
+    const target = data as Record<string, unknown>;
+    for (const k of Object.keys(defaults)) {
+      if (target[k] === undefined) target[k] = defaults[k];
+    }
+    return data;
+  }
+
   async function read(): Promise<T> {
-    if (slot.data) return slot.data;
+    if (slot.data) return withDefaults(slot.data);
     try {
       const raw = await fs.readFile(file, "utf8");
-      slot.data = { ...empty(), ...(JSON.parse(raw) as Partial<T>) };
+      slot.data = withDefaults(JSON.parse(raw) as T);
     } catch {
       slot.data = empty();
     }

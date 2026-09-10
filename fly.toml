@@ -1,0 +1,30 @@
+# Fly.io config. One small always-on machine with a 1 GB volume for the JSON data files.
+#   fly launch --no-deploy --copy-config   (pick a region close to your customers)
+#   fly volumes create data --size 1
+#   fly secrets set ADMIN_PASSWORD=... PUBLIC_URL=https://<app>.fly.dev STRIPE_PAYMENT_LINK=... STRIPE_WEBHOOK_SECRET=...
+#   fly deploy
+app = "tapreview"
+primary_region = "lhr"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "4820"
+  FLOWFORGE_DATA_DIR = "/data"
+
+[[mounts]]
+  source = "data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 4820
+  force_https = true
+  # Keep exactly one machine running: schedules and the JSON store need a single always-on process.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

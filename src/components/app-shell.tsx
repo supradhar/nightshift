@@ -9,6 +9,7 @@ import {
   LayoutDashboardIcon,
   LockOpenIcon,
   PlusIcon,
+  RocketIcon,
   WorkflowIcon,
   ZapIcon,
 } from "lucide-react";
@@ -17,6 +18,7 @@ import { Button } from "@/components/ui/button";
 
 const nav = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboardIcon, exact: true },
+  { href: "/admin/launch", label: "Launch kit", icon: RocketIcon },
   { href: "/workflows", label: "Workflows", icon: WorkflowIcon },
   { href: "/runs", label: "Runs", icon: ActivityIcon },
   { href: "/monetize", label: "Monetize", icon: BadgeDollarSignIcon },
@@ -100,7 +102,7 @@ export function AppShell({
         <div className="mx-auto w-full max-w-6xl px-4 py-6 md:px-8 md:py-8">{children}</div>
       </main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-border bg-background/95 backdrop-blur md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-background/95 backdrop-blur md:hidden">
         {nav.map((item) => (
           <Link
             key={item.href}

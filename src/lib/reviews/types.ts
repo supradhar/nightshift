@@ -38,8 +38,18 @@ export interface ReviewEvent {
   locationId: string;
   type: EventType;
   rating?: number;
+  /** Where the customer came from: qr, sms, email, receipt, or a custom tag. */
+  src?: string;
   ts: string;
 }
+
+export const SOURCE_LABELS: Record<string, string> = {
+  qr: "QR code",
+  sms: "Text message",
+  email: "Email",
+  receipt: "Receipt",
+  link: "Direct link",
+};
 
 export interface Feedback {
   id: string;
@@ -60,6 +70,7 @@ export interface LocationStats {
   average: number | null;
   distribution: Record<1 | 2 | 3 | 4 | 5, number>;
   last7d: { views: number; ratings: number; googleClicks: number };
+  bySource: { src: string; views: number; ratings: number; googleClicks: number }[];
 }
 
 export const PLAN_LIMITS: Record<Plan, { locations: number; branding: boolean; alerts: boolean }> = {

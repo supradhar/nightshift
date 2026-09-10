@@ -9,8 +9,9 @@ The same repo also contains **FlowForge**, a private automation engine for the o
 1. Sign up, name the business, paste the Google review link. A short link (`/r/<slug>`) and QR code are generated instantly.
 2. Print the ready-made A5 QR sign; copy the text message, email and receipt-footer scripts from the share kit.
 3. Customers tap a star. 4–5 stars are invited to post on Google. 1–3 stars are asked to tell the owner privately first (the Google link stays visible on every screen, which keeps the flow within Google's review-solicitation policy).
-4. Dashboard shows scans, average rating, click-through to Google, a rating breakdown, and a private feedback inbox with resolve tracking.
+4. Dashboard shows scans, average rating, click-through to Google, a rating breakdown, scans by source (QR, text, email, receipt), and a private feedback inbox with resolve tracking.
 5. Pro: up to 10 locations, no TapReview branding, instant email alerts on low ratings.
+6. Password reset by email (`/forgot`); in mock-email mode the link is shown on screen outside production.
 
 ## Run it locally
 
@@ -53,6 +54,34 @@ Copy `.env.example` to `.env.local`. Everything is optional for local use.
 3. Put both in `.env.local` as `STRIPE_PAYMENT_LINK` and `STRIPE_WEBHOOK_SECRET`, restart.
 
 The billing page appends the user's id and email to the Payment Link; the webhook maps the purchase back to the account and flips the plan. No Stripe SDK, no card data touches the server.
+
+## Deploying (pick one)
+
+The app needs one always-on Node process and a writable data directory. Serverless hosts (Vercel, Netlify) are not a fit.
+
+**Fly.io** (free allowance covers one small machine):
+
+```bash
+fly launch --no-deploy --copy-config
+fly volumes create data --size 1
+fly secrets set ADMIN_PASSWORD=... PUBLIC_URL=https://<app>.fly.dev STRIPE_PAYMENT_LINK=... STRIPE_WEBHOOK_SECRET=...
+fly deploy
+```
+
+**Docker** anywhere:
+
+```bash
+docker build -t tapreview .
+docker run -d -p 4820:4820 -v tapreview-data:/data --env-file .env.local tapreview
+```
+
+**Plain VM** (Oracle Cloud Always Free, any Ubuntu box) — installs Node, builds, registers a systemd service and optional HTTPS via Caddy:
+
+```bash
+REPO_URL=https://github.com/you/tapreview.git DOMAIN=reviews.yourdomain.com bash deploy/vm-setup.sh
+```
+
+After deploying, set `PUBLIC_URL` so QR codes and share links point at the real domain, then open `/admin/launch` for the go-live checklist and ready-to-post copy.
 
 ## Getting customers
 

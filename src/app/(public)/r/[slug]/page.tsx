@@ -26,7 +26,8 @@ export default async function RatingPage({ params, searchParams }: Props) {
   if (!loc) notFound();
 
   const preview = sp.preview === "1";
-  if (!preview) void reviews.recordEvent(loc.id, "view");
+  const src = typeof sp.src === "string" && /^[a-z0-9_-]{1,20}$/i.test(sp.src) ? sp.src.toLowerCase() : "";
+  if (!preview) void reviews.recordEvent(loc.id, "view", undefined, src);
 
   const owner = await reviews.getUser(loc.userId);
   const branding = PLAN_LIMITS[owner?.plan ?? "free"].branding;
@@ -42,7 +43,14 @@ export default async function RatingPage({ params, searchParams }: Props) {
           <h1 className="mt-4 text-xl font-semibold tracking-tight text-slate-900">{loc.name}</h1>
           {loc.tagline && <p className="mt-1 text-sm text-slate-500">{loc.tagline}</p>}
         </div>
-        <RatingFlow slug={loc.slug} name={loc.name} googleReviewUrl={loc.googleReviewUrl} accent={loc.accent} preview={preview} />
+        <RatingFlow
+          slug={loc.slug}
+          name={loc.name}
+          googleReviewUrl={loc.googleReviewUrl}
+          accent={loc.accent}
+          preview={preview}
+          src={src}
+        />
       </div>
       {branding && (
         <Link href="/" className="mt-6 text-xs text-slate-400 hover:text-slate-600">

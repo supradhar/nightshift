@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { reviews } from "./store";
 import { clearSessionCookie, getCurrentUser, hashPassword, setSessionCookie, verifyPassword } from "./auth";
 import { PLAN_LIMITS } from "./types";
+import { sendEmail } from "@/lib/engine/email";
+import { getBaseUrl } from "@/lib/base-url";
 
 export type FormState = { error?: string; ok?: boolean };
 
@@ -48,6 +50,45 @@ export async function login(_prev: FormState, fd: FormData): Promise<FormState> 
 export async function logout() {
   await clearSessionCookie();
   redirect("/");
+}
+
+export type ResetRequestState = FormState & { devLink?: string };
+
+export async function requestPasswordReset(_prev: ResetRequestState, fd: FormData): Promise<ResetRequestState> {
+  const email = str(fd, "email").toLowerCase();
+  if (!EMAIL_RE.test(email)) return { error: "Enter a valid email address." };
+
+  // Always report success so the form cannot be used to check which emails have accounts.
+  const user = await reviews.findUserByEmail(email);
+  if (!user) return { ok: true };
+
+  const reset = await reviews.createPasswordReset(user.id);
+  const link = `${await getBaseUrl()}/reset/${reset.token}`;
+  const result = await sendEmail({
+    to: user.email,
+    subject: "Reset your TapReview password",
+    text: `Someone asked to reset the password for ${user.email}.\n\nIf that was you, open this link within the next hour:\n${link}\n\nIf not, you can ignore this email — nothing has changed.`,
+  }).catch(() => ({ mode: "mock" as const }));
+
+  if (result.mode === "mock") {
+    console.log(`[tapreview] password reset link for ${user.email}: ${link}`);
+    if (process.env.NODE_ENV !== "production") return { ok: true, devLink: link };
+  }
+  return { ok: true };
+}
+
+export async function resetPassword(_prev: FormState, fd: FormData): Promise<FormState> {
+  const token = str(fd, "token");
+  const password = str(fd, "password");
+  if (password.length < 8) return { error: "Password must be at least 8 characters." };
+  const reset = await reviews.consumePasswordReset(token);
+  if (!reset) return { error: "This reset link has expired or was already used. Request a new one." };
+
+  await reviews.updateUser(reset.userId, { passwordHash: hashPassword(password) });
+  await reviews.deleteUserSessions(reset.userId);
+  const session = await reviews.createSession(reset.userId);
+  await setSessionCookie(session.token);
+  redirect("/dashboard?reset=1");
 }
 
 function normalizeGoogleUrl(raw: string): string | null {

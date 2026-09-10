@@ -14,7 +14,7 @@ import {
 import { getCurrentUser } from "@/lib/reviews/auth";
 import { reviews } from "@/lib/reviews/store";
 import { deleteLocation, toggleFeedbackResolved, updateLocation } from "@/lib/reviews/actions";
-import { PLAN_LIMITS } from "@/lib/reviews/types";
+import { PLAN_LIMITS, SOURCE_LABELS } from "@/lib/reviews/types";
 import { getBaseUrl } from "@/lib/base-url";
 import { formatDate, relativeTime } from "@/lib/format";
 import { LocationForm } from "@/components/reviews/location-form";
@@ -48,9 +48,9 @@ export default async function LocationPage({ params, searchParams }: Props) {
   const maxBar = Math.max(1, ...Object.values(stats.distribution));
   const openFeedback = feedback.filter((f) => !f.resolved);
 
-  const smsText = `Thanks for choosing ${loc.name}! Could you take 30 seconds to rate your visit? ${link}`;
-  const emailText = `Subject: How did we do?\n\nHi there,\n\nThank you for visiting ${loc.name}. We'd love to know how it went — it takes about 30 seconds:\n\n${link}\n\nIf anything wasn't right, the same link lets you tell us privately so we can fix it.\n\nThanks again,\nThe ${loc.name} team`;
-  const receiptText = `Enjoyed your visit? Scan the QR code or visit ${link.replace(/^https?:\/\//, "")} to leave us a quick rating.`;
+  const smsText = `Thanks for choosing ${loc.name}! Could you take 30 seconds to rate your visit? ${link}?src=sms`;
+  const emailText = `Subject: How did we do?\n\nHi there,\n\nThank you for visiting ${loc.name}. We'd love to know how it went — it takes about 30 seconds:\n\n${link}?src=email\n\nIf anything wasn't right, the same link lets you tell us privately so we can fix it.\n\nThanks again,\nThe ${loc.name} team`;
+  const receiptText = `Enjoyed your visit? Scan the QR code or visit ${link.replace(/^https?:\/\//, "")}?src=receipt to leave us a quick rating.`;
 
   return (
     <div className="space-y-6">
@@ -219,6 +219,29 @@ export default async function LocationPage({ params, searchParams }: Props) {
                   <span className="w-6 text-right text-xs text-muted-foreground tabular-nums">{stats.distribution[v]}</span>
                 </div>
               ))}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Scans by source</CardTitle>
+              <CardDescription>Which placement brings customers to the page.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {stats.bySource.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No scans yet. The QR code, text and email links are each tagged automatically.</p>
+              ) : (
+                <div className="grid gap-2 text-sm">
+                  {stats.bySource.map((row) => (
+                    <div key={row.src} className="flex items-center justify-between gap-3">
+                      <span>{SOURCE_LABELS[row.src] ?? row.src}</span>
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        {row.views} scan{row.views === 1 ? "" : "s"} · {row.googleClicks} to Google
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
 

@@ -32,6 +32,10 @@ export default async function LoginPage({
         <Link href="/signup" className="font-medium text-foreground underline-offset-4 hover:underline">
           Create a free account
         </Link>
+        {" · "}
+        <Link href="/forgot" className="underline-offset-4 hover:underline">
+          Forgot password?
+        </Link>
       </p>
     </div>
   );

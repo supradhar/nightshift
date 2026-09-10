@@ -11,7 +11,7 @@ export async function GET(req: Request, ctx: Ctx) {
   const loc = await reviews.getLocationBySlug(slug);
   if (!loc) return error("Not found", 404);
 
-  const url = `${await getBaseUrl()}/r/${loc.slug}`;
+  const url = `${await getBaseUrl()}/r/${loc.slug}?src=qr`;
   const sp = new URL(req.url).searchParams;
   const format = sp.get("format") === "png" ? "png" : "svg";
   const size = Math.min(Math.max(Number(sp.get("size") ?? 512), 128), 2048);
