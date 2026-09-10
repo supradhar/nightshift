@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { FormState } from "@/lib/reviews/actions";
-import { addInboxMessage, addLeads, addLedgerEntry, sendSupportReply } from "@/lib/nightshift/actions";
+import { addInboxMessage, addLeads, addLedgerEntry, emailWaitlistNow, sendSupportReply } from "@/lib/nightshift/actions";
 
 function useResetOnOk(state: FormState) {
   const ref = useRef<HTMLFormElement>(null);
@@ -63,7 +63,7 @@ export function LeadsForm({ companyId }: { companyId: string }) {
     <form id="ns-leads-form" ref={ref} action={action} className="grid gap-3">
       <input type="hidden" name="id" value={companyId} />
       <div className="grid gap-1.5">
-        <Label htmlFor="lead-lines">Add leads (one per line: Name, email, Company)</Label>
+        <Label htmlFor="lead-lines">Paste extra leads (one per line: Name, email, Company)</Label>
         <Textarea
           id="lead-lines"
           name="leads"
@@ -73,11 +73,28 @@ export function LeadsForm({ companyId }: { companyId: string }) {
           onChange={(e) => setLeads(e.target.value)}
           placeholder={"Dana Lee, dana@brightsmile.com, Bright Smile Dental\nsam@oakcafe.co"}
         />
+        <p className="text-xs text-muted-foreground">
+          Nightshift will not scrape or invent stranger emails. Waitlist signups from the public site are emailed automatically. Use this box only for people you already know.
+        </p>
       </div>
       <ErrorLine state={state} />
       <Button type="submit" size="sm" disabled={pending} className="justify-self-start">
         {pending ? <Loader2Icon data-icon="inline-start" className="animate-spin" /> : <PlusIcon data-icon="inline-start" />}
         Add leads
+      </Button>
+    </form>
+  );
+}
+
+export function EmailWaitlistButton({ companyId, disabled }: { companyId: string; disabled?: boolean }) {
+  const [state, action, pending] = useActionState(emailWaitlistNow, {});
+  useOkToast(state, "Waitlist emails queued.");
+  return (
+    <form action={action}>
+      <input type="hidden" name="id" value={companyId} />
+      <Button type="submit" size="sm" variant="outline" disabled={pending || disabled}>
+        {pending ? <Loader2Icon data-icon="inline-start" className="animate-spin" /> : <SendIcon data-icon="inline-start" />}
+        Email waitlist now
       </Button>
     </form>
   );

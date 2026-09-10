@@ -1,10 +1,12 @@
 import { Trash2Icon } from "lucide-react";
 import { loadOwnedCompany } from "@/lib/nightshift/page-helpers";
 import { ensureProvisioned } from "@/lib/nightshift/product/provision";
+import { nightshift } from "@/lib/nightshift/store";
+import { syncWaitlistIntoLeads } from "@/lib/nightshift/marketing";
 import { deleteInboxMessage, deleteLead, deleteLedgerEntry, setCampaignStatus } from "@/lib/nightshift/actions";
 import { connectionsFor, mailDeliveryMode } from "@/lib/nightshift/deliver";
 import { formatDate, relativeTime } from "@/lib/format";
-import { InboxForm, LeadsForm, LedgerForm, SupportReplyForm } from "@/components/nightshift/workspace-forms";
+import { InboxForm, LeadsForm, LedgerForm, SupportReplyForm, EmailWaitlistButton } from "@/components/nightshift/workspace-forms";
 import { RunAgentButton } from "@/components/nightshift/run-controls";
 import { CopyButton } from "@/components/copy-button";
 import { SharePostButtons } from "@/components/nightshift/share-post";
@@ -20,8 +22,10 @@ function money(n: number) {
 
 export default async function WorkspacePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { user, company } = await loadOwnedCompany(slug);
-  const product = await ensureProvisioned(company);
+  const { user, company: owned } = await loadOwnedCompany(slug);
+  const product = await ensureProvisioned(owned);
+  await syncWaitlistIntoLeads(owned.id);
+  const company = (await nightshift.getCompany(owned.id)) ?? owned;
   const mail = mailDeliveryMode(await connectionsFor(user.id));
   const revenue = company.ledger.filter((e) => e.kind === "revenue").reduce((s, e) => s + e.amount, 0);
   const expenses = company.ledger.filter((e) => e.kind === "expense").reduce((s, e) => s + e.amount, 0);
@@ -32,7 +36,9 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
       <div>
         <h2 className="text-lg font-semibold">Workspace</h2>
         <p className="text-sm text-muted-foreground">
-          The real-world inputs your agents act on: waitlist signups from the live site, leads to contact, customer messages, and the money in and out.
+          Marketing mail works like Polsia’s Postmark loop, without scraping strangers: waitlist signups from the live
+          site are emailed automatically, and lists you paste get the cold sequence. Connect Resend (free) or SMTP in
+          Settings to deliver to real inboxes; otherwise everything lands in Sent.
         </p>
       </div>
 
@@ -45,9 +51,10 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
               <a className="underline-offset-4 hover:underline" href={`/c/${company.slug}`} target="_blank" rel="noreferrer noopener">
                 /c/{company.slug}
               </a>
-              . Checkout orders land in the ledger automatically.
+              . Each new signup gets Waitlist email 1 immediately, then follow-ups 2 days later.
             </p>
           </div>
+          <EmailWaitlistButton companyId={company.id} disabled={!product.waitlist.length} />
         </div>
         <ul className="mt-4 max-h-56 divide-y divide-border overflow-y-auto text-sm">
           {!product.waitlist.length && <li className="py-6 text-center text-muted-foreground">No signups yet. Share the public site.</li>}
@@ -68,7 +75,8 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
           <div>
             <h3 className="font-semibold">Leads</h3>
             <p className="text-xs text-muted-foreground">
-              {company.leads.length} total · {waitingLeads} waiting. Outreach emails new leads as soon as you add them, then follow-ups 2 days later
+              {company.leads.length} total · {waitingLeads} waiting. Waitlist joiners are emailed as they sign up. Pasted
+              leads get the cold sequence as soon as you add them, then follow-ups 2 days later
               {mail === "outbox" ? " into Sent (connect Resend/SMTP to deliver to inboxes)." : ` via ${mail}.`}
             </p>
           </div>
@@ -85,6 +93,7 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
                   <p className="truncate text-xs text-muted-foreground">
                     {l.email}
                     {l.company ? ` · ${l.company}` : ""}
+                    {l.source === "waitlist" ? " · waitlist" : l.source === "paste" ? " · pasted" : ""}
                   </p>
                 </div>
                 <span className={`shrink-0 text-xs ${l.contactedAt ? "text-emerald-600" : "text-muted-foreground"}`}>

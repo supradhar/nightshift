@@ -33,7 +33,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
               value={aiLabel()}
               hint={aiMode() === "draft" ? "Draft mode — add an AI key on the server for model-written work." : "Used for every agent run on this server."}
             />
-            <Conn ok={pub.resend || pub.smtp} label="Email" value={pub.resend ? "Resend" : pub.smtp ? "SMTP" : "Outbox only"} hint="Outreach still queues in Sent without a key." />
+            <Conn ok={pub.resend || pub.smtp} label="Email" value={pub.resend ? "Resend" : pub.smtp ? "SMTP" : "Outbox only"} hint="Resend is the free Postmark equivalent. Waitlist and outreach still queue in Sent without a key." />
             <Conn ok={pub.social} label="Social webhook" value={pub.social ? "Connected" : "Workspace only"} hint="Posts publish in Workspace either way." />
             <Conn ok={pub.ads} label="Ads webhook" value={pub.ads ? "Connected" : "Workspace only"} hint="Campaigns launch in Workspace either way." />
             <p className="pt-2 text-xs text-muted-foreground">
@@ -58,7 +58,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
       <section className="rounded-2xl border border-border bg-card p-6 lg:col-span-3">
         <h2 className="font-semibold">Connections</h2>
         <p className="mb-5 text-sm text-muted-foreground">
-          Optional. The product works without these; connecting them delivers email to real inboxes and pushes posts/ads to your tools.
+          Optional. The product works without these. Resend (3,000 emails/month free) is the Postmark-style send API Polsia used — waitlist welcomes and outreach go to real inboxes once a key is saved.
         </p>
         <ConnectionsForm initial={pub} companyId={company.id} />
       </section>

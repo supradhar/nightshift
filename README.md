@@ -11,7 +11,7 @@ One Next.js app, three products, built to run at zero cost by one person:
 1. Sign up at `/signup?next=/nightshift/dashboard/new`, or log in and open `/nightshift`.
 2. Create a company: name, idea, target customer, timezone. Auto-run 24/7 is on by default (hourly, every 4 hours, or once a night are optional). Saving **provisions the stack** before agents run.
 3. The public product is live at `/c/<slug>` with waitlist and checkout. The first cycle then writes mission, research, competitors, content, outreach, support, finance, a deployed site (health-checked), then your first morning plan. Open the **Stack** tab for hosting, database, source ZIP, email identity, payments and admin.
-4. Feed the agents real inputs in **Workspace**: waitlist signups arrive from the public site, paste leads (Outreach emails them immediately — Resend, SMTP, or the in-app Sent folder), paste customer messages (Support drafts replies at once), log revenue and expenses (Finance reports on them). Checkout also writes revenue to the ledger.
+4. Feed the agents real inputs in **Workspace**: waitlist signups from the public site are emailed immediately (Waitlist 1, then follow-ups), paste extra leads (Outreach sends the cold sequence — Resend, SMTP, or the in-app Sent folder), paste customer messages (Support drafts replies at once), log revenue and expenses (Finance reports on them). Checkout also writes revenue to the ledger. Nightshift does **not** scrape or invent stranger emails.
 5. Auto 24/7 starts the next cycle about 15 minutes after the last one finishes (while the server is up). From 18:00 the CEO writes the evening summary (at the end of a cycle if that hour was missed, and on the next minute tick otherwise). A hung model call falls back to a structured draft after ~80 seconds so a company cannot stall. Run any agent, or the whole cycle, on demand. Turn auto-run off in Settings if you only want the button.
 
 **Company stack (the Polsia piece).** Polsia's product thesis is "provision everything, ask nothing": GitHub, Neon, Render, Postmark, Stripe, a `*.polsia.app` URL. Nightshift does the same job without locking you into someone else's cloud accounts:
@@ -21,7 +21,7 @@ One Next.js app, three products, built to run at zero cost by one person:
 | Hosting | This server, public URL `/c/<slug>` (legacy `/nightshift/site/<slug>` redirects here) |
 | Database | Per-company file under `data/apps/<slug>/` (waitlist, customers, orders) |
 | Source | Downloadable ZIP (landing HTML, `schema.sql`, README) — you own it |
-| Email | Outbox, or your Resend / SMTP. Inbound is Workspace |
+| Email | Outbox, or your Resend / SMTP (Resend is the free Postmark equivalent). From-name is the company. Inbound is Workspace |
 | Payments | Mock checkout for testing, or Stripe Checkout with `STRIPE_SECRET_KEY`. **0% platform take** |
 | Auth + admin | Built-in modules. Agents do not invent login or billing |
 
@@ -31,7 +31,7 @@ We do **not** create Render/Neon/GitHub cloud projects on your behalf (those nee
 
 **Models.** Set `AI_API_KEY` + `AI_BASE_URL` + `AI_MODEL` for any OpenAI-compatible API (Groq and Gemini have free tiers; OpenRouter has free models; Ollama runs locally with no key) or `ANTHROPIC_API_KEY`. With nothing set, agents run in draft mode and produce structured, editable drafts from the brief so the whole system can be used before spending anything.
 
-**Side effects.** Creating a company provisions `/c/<slug>` with waitlist and checkout. Engineer deploys a new version only if the health check passes. Outreach emails up to 5 new leads per run (Resend, SMTP, or the in-app Sent folder). Social publishes to Workspace and optionally a webhook. Ad Manager launches campaigns in Workspace (pause/copy/export; optional ads webhook). Morning plans go to Sent and to email when delivery is connected.
+**Side effects.** Creating a company provisions `/c/<slug>` with waitlist and checkout. Engineer deploys a new version only if the health check passes. Waitlist joiners get a welcome email immediately; outreach emails up to 8 new leads per run (Resend, SMTP, or Sent). Social publishes to Workspace and optionally a webhook. Ad Manager launches campaigns in Workspace (pause/copy/export; optional ads webhook). Morning plans go to Sent and to email when delivery is connected.
 
 Set `PRIMARY_PRODUCT=nightshift` to serve the Nightshift landing page at `/`.
 

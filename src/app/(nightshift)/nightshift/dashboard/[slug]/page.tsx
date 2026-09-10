@@ -103,7 +103,7 @@ export default async function CompanyOverview({
           icon={UsersIcon}
           label="Leads"
           value={String(company.leads.length)}
-          hint={leadsWaiting ? `${leadsWaiting} waiting for outreach` : company.leads.length ? "All contacted" : "Add leads in Workspace"}
+          hint={leadsWaiting ? `${leadsWaiting} waiting for outreach` : company.leads.length ? "All contacted" : "Share the site or paste leads"}
           href={`${base}/workspace`}
         />
         <Stat

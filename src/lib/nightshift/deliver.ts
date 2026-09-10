@@ -90,12 +90,26 @@ export function publicConnections(c?: AccountConnections | null) {
   return cfg;
 }
 
-async function sendViaResend(cfg: MailConfig, msg: { to: string; subject: string; text: string }) {
+function displayName(fromName?: string) {
+  return (fromName || "Nightshift").replace(/[<>]/g, "").slice(0, 80);
+}
+
+function resendFrom(cfg: MailConfig, fromName?: string) {
+  return cfg.smtpFrom || `${displayName(fromName)} <noreply@resend.dev>`;
+}
+
+function smtpFrom(cfg: MailConfig, fromName?: string) {
+  if (cfg.smtpFrom) return cfg.smtpFrom;
+  if (fromName && cfg.smtpUser) return `${displayName(fromName)} <${cfg.smtpUser}>`;
+  return cfg.smtpUser;
+}
+
+async function sendViaResend(cfg: MailConfig, msg: { to: string; subject: string; text: string; fromName?: string }) {
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { authorization: `Bearer ${cfg.resendApiKey}`, "content-type": "application/json" },
     body: JSON.stringify({
-      from: cfg.smtpFrom || "Nightshift <noreply@resend.dev>",
+      from: resendFrom(cfg, msg.fromName),
       to: [msg.to],
       subject: msg.subject,
       text: msg.text,
@@ -105,21 +119,21 @@ async function sendViaResend(cfg: MailConfig, msg: { to: string; subject: string
   if (!res.ok) throw new Error(`Resend ${res.status}: ${(await res.text()).slice(0, 200)}`);
 }
 
-async function sendViaSmtp(cfg: MailConfig, msg: { to: string; subject: string; text: string }) {
+async function sendViaSmtp(cfg: MailConfig, msg: { to: string; subject: string; text: string; fromName?: string }) {
   const transporter = nodemailer.createTransport({
     host: cfg.smtpHost,
     port: Number(cfg.smtpPort ?? 587),
     secure: process.env.SMTP_SECURE === "true" || cfg.smtpPort === "465",
     auth: { user: cfg.smtpUser, pass: cfg.smtpPass },
   });
-  await transporter.sendMail({ from: cfg.smtpFrom || cfg.smtpUser, to: msg.to, subject: msg.subject, text: msg.text });
+  await transporter.sendMail({ from: smtpFrom(cfg, msg.fromName), to: msg.to, subject: msg.subject, text: msg.text });
 }
 
 /** Delivers if Resend or SMTP is set; always records a Sent row on the company. */
 export async function deliverAndRecord(
   companyId: string,
   userId: string,
-  msg: { to: string; subject: string; text: string },
+  msg: { to: string; subject: string; text: string; fromName?: string },
 ): Promise<SentEmail> {
   const cfg = await connectionsFor(userId);
   const mode = mailDeliveryMode(cfg);

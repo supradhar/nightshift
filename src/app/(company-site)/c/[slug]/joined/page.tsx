@@ -19,7 +19,7 @@ export default async function JoinedPage({ params }: { params: Promise<{ slug: s
   return (
     <ProductShell company={company} product={product} title="You're on the list">
       <p className="mt-3 text-muted-foreground">
-        We will email you when {company.name} has a seat. You can start a paid plan any time if you do not want to wait.
+        We emailed you from {company.name} to confirm you are on the list. You can start a paid plan any time if you do not want to wait.
       </p>
       <div className="mt-8 flex flex-wrap gap-3">
         <Button render={<Link href={`/c/${company.slug}/checkout`} />}>Start a paid plan</Button>

@@ -115,8 +115,8 @@ export function stackResources(
       status: mail === "outbox" ? "needs_you" : "live",
       detail:
         mail === "outbox"
-          ? "Outreach and welcome mail land in Sent until you connect Resend or Gmail SMTP in Settings."
-          : `Outbound uses your ${mail} connection. Inbound still arrives in Workspace.`,
+          ? "Waitlist welcomes and outreach land in Sent until you connect Resend (free Postmark equivalent) or Gmail SMTP in Settings."
+          : `Outbound uses your ${mail} connection, from the company name. Inbound still arrives in Workspace.`,
       href: `/nightshift/dashboard/${company.slug}/settings`,
     },
     {

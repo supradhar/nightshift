@@ -91,6 +91,8 @@ export interface Lead {
   /** 1, 2 or 3 — which email in the sequence was last sent. */
   sequenceStep?: number;
   lastEmailedAt?: string;
+  /** waitlist = opted in on /c/<slug>; paste = founder-supplied list. */
+  source?: "paste" | "waitlist";
 }
 
 export interface InboxMessage {

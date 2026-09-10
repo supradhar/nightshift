@@ -13,6 +13,7 @@ import { TIER_BY_KEY } from "./tiers";
 import { createStripeCheckoutSession, selfCheckoutEnabled, stripeSecretConfigured, tierCheckoutUrl } from "./billing";
 import { extractBriefFiles } from "./brief-files";
 import { deliverAndRecord, connectionsFor, sendPublishTest, isDiscordWebhook } from "./deliver";
+import { sendMarketingRound, syncWaitlistIntoLeads } from "./marketing";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EMAIL_IN_TEXT = /[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+/;
@@ -269,7 +270,7 @@ export async function addLeads(_prev: FormState, fd: FormData): Promise<FormStat
       .split(/[,\t;]/)
       .map((p) => p.trim())
       .filter(Boolean);
-    parsed.push({ id: newId(), name: rest[0] ?? "", email, company: rest[1] ?? "" });
+    parsed.push({ id: newId(), name: rest[0] ?? "", email, company: rest[1] ?? "", source: "paste" });
   }
   if (!parsed.length) return { error: "No valid email addresses found. Use one lead per line: Name, email, Company." };
 
@@ -286,6 +287,27 @@ export async function addLeads(_prev: FormState, fd: FormData): Promise<FormStat
   revalidatePath(`${HOME}/${owned.company.slug}/workspace`);
   kickAgent(owned.company.id, "outreach");
   return { ok: true };
+}
+
+export async function emailWaitlistNow(_prev: FormState, fd: FormData): Promise<FormState> {
+  const owned = await ownedCompany(str(fd, "id"));
+  if (!owned) return { error: "Company not found." };
+  await syncWaitlistIntoLeads(owned.company.id);
+  try {
+    const round = await sendMarketingRound(owned.company.id, { waitlistOnly: true });
+    revalidatePath(`${HOME}/${owned.company.slug}`, "layout");
+    revalidatePath(`${HOME}/${owned.company.slug}/workspace`);
+    if (!round.sent) return { error: round.reason || "Nothing to send." };
+    return {
+      ok: true,
+      message:
+        round.mode === "outbox"
+          ? `Queued ${round.sent} waitlist email${round.sent === 1 ? "" : "s"} in Sent. Connect Resend or SMTP to deliver to real inboxes.`
+          : `Sent ${round.sent} waitlist email${round.sent === 1 ? "" : "s"} via ${round.mode}.`,
+    };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Could not send waitlist email." };
+  }
 }
 
 export async function deleteLead(fd: FormData) {
@@ -373,6 +395,7 @@ export async function sendSupportReply(_prev: FormState, fd: FormData): Promise<
       to,
       subject: `Re: your question about ${owned.company.name}`,
       text,
+      fromName: owned.company.name,
     });
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Could not send." };
@@ -474,6 +497,7 @@ export async function sendTestEmail(_prev: FormState, fd: FormData): Promise<For
       to: user.email,
       subject: `${owned.company.name}: test email from Nightshift`,
       text: `This is a test from Nightshift for ${owned.company.name}.\n\nIf you received this, delivery is working. If you only see it in Workspace → Sent, connect Resend or SMTP in Settings.`,
+      fromName: owned.company.name,
     });
     revalidatePath(`${HOME}/${owned.company.slug}/workspace`);
     return {

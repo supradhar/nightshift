@@ -3,16 +3,14 @@ import { AGENT_BY_KEY, type AgentContext } from "./agents";
 import { aiMode, generate } from "./ai";
 import { nightshift } from "./store";
 import { TIER_BY_KEY, isUnlimitedAccount } from "./tiers";
-import { connectionsFor, deliverAndRecord, mailDeliveryMode, publishAds, publishSocial } from "./deliver";
+import { connectionsFor, deliverAndRecord, publishAds, publishSocial } from "./deliver";
+import { leadStep, sendMarketingRound, syncWaitlistIntoLeads } from "./marketing";
 import { newId } from "./ids";
 import { stripMdDecorations } from "./product/pricing";
 import { cadenceScheduleLabel, companyAutoRun, companyCadence, type AdCampaign, type AgentKey, type AgentTask, type Company, type SocialPlatform, type TaskTrigger } from "./types";
 
-const MAX_OUTREACH_PER_RUN = 5;
 const MAX_SUPPORT_PER_RUN = 5;
 const CYCLE_KEYS: AgentKey[] = ["ceo", "research", "engineer", "competitors", "social", "outreach", "support", "ads", "finance"];
-/** Wait this long after email N before sending N+1. */
-const FOLLOWUP_GAP_MS = 2 * 86_400_000;
 
 export interface RunOptions {
   trigger: TaskTrigger;
@@ -80,36 +78,6 @@ function codeBlocks(markdown: string): string[] {
   return [...markdown.matchAll(/```[a-z]*\n([\s\S]*?)```/g)].map((m) => m[1].trim()).filter(Boolean);
 }
 
-function parseOutreachEmails(output: string): { step: number; subject: string; body: string }[] {
-  const found: { step: number; subject: string; body: string }[] = [];
-  const re = /###\s*Email\s*(\d+)\s*:\s*([^\n]+)\s*```(?:[a-z]*)\n([\s\S]*?)```/gi;
-  for (const m of output.matchAll(re)) {
-    found.push({ step: Number(m[1]), subject: m[2].trim(), body: m[3].trim() });
-  }
-  if (!found.length) {
-    const bodies = codeBlocks(output);
-    if (bodies[0]) found.push({ step: 1, subject: "Quick question", body: bodies[0] });
-  }
-  return found.sort((a, b) => a.step - b.step);
-}
-
-function fillLeadTemplate(body: string, lead: { name: string; company: string }) {
-  return body.replace(/\{\{\s*name\s*\}\}/gi, lead.name || "there").replace(/\{\{\s*company\s*\}\}/gi, lead.company || "your business");
-}
-
-function leadStep(lead: { contactedAt?: string; sequenceStep?: number }) {
-  return lead.sequenceStep ?? (lead.contactedAt ? 1 : 0);
-}
-
-function followUpDue(lead: { contactedAt?: string; lastEmailedAt?: string; sequenceStep?: number }, now: number): 2 | 3 | null {
-  const step = leadStep(lead);
-  const last = Date.parse(lead.lastEmailedAt ?? lead.contactedAt ?? "");
-  if (!Number.isFinite(last)) return null;
-  if (step === 1 && now - last >= FOLLOWUP_GAP_MS) return 2;
-  if (step === 2 && now - last >= FOLLOWUP_GAP_MS) return 3;
-  return null;
-}
-
 /** Models invent "[Your Name]" even when told not to. */
 export function scrubSupportReply(text: string, companyName: string): string {
   const sign = `${companyName} support`;
@@ -126,19 +94,6 @@ export function scrubSupportReply(text: string, companyName: string): string {
     out = `${out.replace(/\s+$/, "")}\n\nBest,\n${sign}`;
   }
   return out;
-}
-
-function scrubOutreachBody(text: string, companyName: string): string {
-  return text
-    .replace(/^\s*Subject:\s*.+\n+/i, "")
-    .replace(/\[Your Name\]/gi, companyName)
-    .replace(/\[Your Company\]/gi, companyName)
-    .replace(/\[Company Name\]/gi, companyName)
-    .replace(/\[Name\]/gi, companyName)
-    .replace(/^[ \t]*Your Name[ \t]*$/gim, companyName)
-    .replace(/\bTODO\b/g, "")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
 }
 
 function platformFromHeading(heading: string, index: number): SocialPlatform {
@@ -284,54 +239,15 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
     }
 
     if (agentKey === "outreach") {
-      const fresh = await nightshift.getCompany(companyId);
-      const emails = parseOutreachEmails(output);
-      const emailFor = (step: number) => emails.find((e) => e.step === step) ?? emails[0];
-      summary = `Wrote a 3-email sequence for ${company.targetCustomer || "the target customer"}.`;
-      const now = Date.now();
-      const leads = fresh?.leads ?? [];
-      const newcomers = leads.filter((l) => leadStep(l) === 0).slice(0, MAX_OUTREACH_PER_RUN);
-      const followUps = leads
-        .filter((l) => followUpDue(l, now))
-        .slice(0, Math.max(0, MAX_OUTREACH_PER_RUN - newcomers.length));
-      const queue = [
-        ...newcomers.map((lead) => ({ lead, step: 1 as const })),
-        ...followUps.map((lead) => ({ lead, step: followUpDue(lead, now)! })),
-      ];
-      if (!queue.length) {
-        actions.push("No new leads or due follow-ups. Add leads in Workspace, or wait for email 2/3.");
-      } else if (!emailFor(1)) {
-        actions.push("Sequence is missing an email body — the document was saved for you to edit.");
+      summary = `Wrote a 3-email sequence for ${company.targetCustomer || "the target customer"} plus a waitlist welcome.`;
+      const round = await sendMarketingRound(companyId, { output });
+      if (round.reason && !round.sent) {
+        actions.push(round.reason);
       } else {
-        const cfg = await connectionsFor(company.userId);
-        const mode = mailDeliveryMode(cfg);
-        let sent = 0;
-        for (const { lead, step } of queue) {
-          const tmpl = emailFor(step);
-          if (!tmpl) continue;
-          const body = scrubOutreachBody(fillLeadTemplate(tmpl.body, lead), company.name);
-          try {
-            await deliverAndRecord(companyId, company.userId, { to: lead.email, subject: tmpl.subject, text: body });
-            sent += 1;
-            await nightshift.mutateCompany(companyId, (c) => {
-              const l = c.leads.find((x) => x.id === lead.id);
-              if (l) {
-                const ts = new Date().toISOString();
-                l.contactedAt = l.contactedAt ?? ts;
-                l.lastEmailedAt = ts;
-                l.lastSubject = tmpl.subject;
-                l.sequenceStep = step;
-              }
-            });
-          } catch (err) {
-            actions.push(`Could not email ${lead.email}: ${err instanceof Error ? err.message : "error"}`);
-          }
-        }
-        const followN = queue.filter((q) => q.step > 1).length;
         actions.push(
-          mode === "outbox"
-            ? `Queued ${sent} email${sent === 1 ? "" : "s"} in Sent${followN ? ` (${followN} follow-up${followN === 1 ? "" : "s"})` : ""}. Connect Resend or SMTP in Settings to deliver to real inboxes.`
-            : `Sent ${sent} email${sent === 1 ? "" : "s"} via ${mode}${followN ? `, including ${followN} follow-up${followN === 1 ? "" : "s"}` : ""}.`,
+          round.mode === "outbox"
+            ? `Queued ${round.sent} marketing email${round.sent === 1 ? "" : "s"} in Sent (waitlist + pasted leads). Connect Resend or SMTP in Settings to deliver to real inboxes.`
+            : `Sent ${round.sent} marketing email${round.sent === 1 ? "" : "s"} via ${round.mode}.`,
         );
       }
     }
@@ -465,7 +381,12 @@ async function writeReport(company: Company, kind: "morning_plan" | "evening_sum
       const owner = await reviews.getUser(company.userId);
       if (owner) {
         const subject = kind === "morning_plan" ? `${company.name}: your morning plan` : `${company.name}: evening summary`;
-        await deliverAndRecord(company.id, company.userId, { to: owner.email, subject, text: output }).catch(() => undefined);
+        await deliverAndRecord(company.id, company.userId, {
+          to: owner.email,
+          subject,
+          text: output,
+          fromName: company.name,
+        }).catch(() => undefined);
       }
     }
     return done;
@@ -506,7 +427,7 @@ ${lines.join("\n")}
 
 ## Top 3 things only you can do today
 1. Read the mission document and correct anything the agents got wrong about the customer or the offer (15 min).
-2. ${extra.leadsLeft ? `Review the ${extra.leadsLeft} uncontacted leads (outreach emails them as soon as you add them) (20 min).` : "Add ten leads to the Workspace so outreach can start immediately (20 min)."}
+2. ${extra.leadsLeft ? `Review the ${extra.leadsLeft} uncontacted leads (waitlist joiners are emailed automatically; pasted leads go out as soon as you add them) (20 min).` : `Share /c/${company.slug} so waitlist signups get a welcome email, or paste a list in Workspace (20 min).`}
 3. ${extra.inboxWaiting ? `Approve and send the ${extra.inboxWaiting} drafted support repl${extra.inboxWaiting === 1 ? "y" : "ies"} (10 min).` : "Post today's first social draft and reply to every comment (15 min)."}
 
 ## What the agents will do next
@@ -600,6 +521,7 @@ export function eveningSummaryDue(c: Company): boolean {
 
 /** Email leftover new leads / draft leftover inbox after a cycle that started before they were added. */
 async function catchUpWorkspace(companyId: string, trigger: TaskTrigger) {
+  await syncWaitlistIntoLeads(companyId);
   const c = await nightshift.getCompany(companyId);
   if (!c) return;
   if (c.agents.outreach?.enabled && c.leads.some((l) => leadStep(l) === 0)) {

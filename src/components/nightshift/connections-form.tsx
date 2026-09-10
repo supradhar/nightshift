@@ -53,7 +53,7 @@ export function ConnectionsForm({ initial, companyId }: { initial: ConnectionsIn
           <Label htmlFor="resendApiKey">Resend API key (free email)</Label>
           <Input id="resendApiKey" name="resendApiKey" type="password" placeholder={initial.hasResend ? "Saved — paste a new key to replace" : "re_..."} />
           <p className="text-xs text-muted-foreground">
-            Free at resend.com (3,000 emails/month). Or use Gmail SMTP with an app password. Without either, outreach still queues in Sent.
+            Free at resend.com (3,000 emails/month). This is the Postmark equivalent: a from-address and a send API. Or use Gmail SMTP with an app password. Without either, waitlist and outreach still queue in Sent. Nightshift will not scrape or invent prospect emails.
           </p>
           {initial.hasResend && (
             <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -87,8 +87,11 @@ export function ConnectionsForm({ initial, companyId }: { initial: ConnectionsIn
           </div>
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="smtpFrom">From address</Label>
-          <Input id="smtpFrom" name="smtpFrom" defaultValue={initial.smtpFrom} placeholder="Nightshift <hello@yourdomain.com>" />
+            <Label htmlFor="smtpFrom">From address</Label>
+            <Input id="smtpFrom" name="smtpFrom" defaultValue={initial.smtpFrom} placeholder="Your Company <hello@yourdomain.com>" />
+            <p className="text-xs text-muted-foreground">
+              Shown as the sender. If you leave this blank, Resend uses the company name with noreply@resend.dev.
+            </p>
         </div>
 
         <div className="grid gap-1.5 rounded-xl border border-border p-4">

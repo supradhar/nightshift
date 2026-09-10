@@ -264,7 +264,7 @@ Mornings should start with coffee, not catch-up. ${c.name} handles ${c.idea.toLo
     key: "outreach",
     name: "Email Outreach",
     role: "Sales",
-    description: "Writes a three-step sequence and emails new leads from your list (Resend, SMTP, or the in-app Sent folder).",
+    description: "Writes a 3-email sequence, welcomes waitlist signups, and emails pasted leads (Resend, SMTP, or Sent).",
     schedule: "Each cycle",
     credits: 1,
     document: "outreach_sequence",
@@ -273,7 +273,7 @@ Mornings should start with coffee, not catch-up. ${c.name} handles ${c.idea.toLo
       " You write short, respectful cold emails: one clear reason to reply, no fake personalisation, under 120 words each. " +
       "Sign every email as the company name only. Never use placeholders like [Your Name], [Name], or a Subject: line inside the body.",
     prompt: (ctx) =>
-      `${brief(ctx)}\n\nWrite a 3-email outreach sequence for ${ctx.company.targetCustomer || "the target customer"}. For each email use a '### Email N: <subject line>' heading followed by the body in a fenced code block. Use {{name}} and {{company}} placeholders. Email 1: the pain and a one-line ask. Email 2 (3 days later): proof or a specific example. Email 3 (7 days later): a polite close with an easy out. Finish with a bullet list of 5 lead sources to add to the list.`,
+      `${brief(ctx)}\n\nWrite two sequences.\n\n1) Cold outreach for ${ctx.company.targetCustomer || "the target customer"} who have not opted in. For each use a '### Email N: <subject line>' heading followed by the body in a fenced code block. Use {{name}} and {{company}} placeholders. Email 1: the pain and a one-line ask. Email 2 (3 days later): proof or a specific example. Email 3 (7 days later): a polite close with an easy out.\n\n2) Waitlist nurture for people who already signed up on /c/${ctx.company.slug}. They opted in — do not pitch as if they are strangers. For each use a '### Waitlist N: <subject line>' heading and a fenced body. Waitlist 1: confirm they are on the list and what happens next. Waitlist 2: a useful example of the product. Waitlist 3: a gentle invite to start a paid plan or reply. Sign every email as ${ctx.company.name} only.\n\nFinish with a bullet list of 5 places the founder can find more leads to paste (do not invent email addresses).`,
     draft: (ctx) => {
       const c = ctx.company;
       return `# Outreach sequence: ${c.name}
@@ -312,12 +312,45 @@ If it becomes one later, reply to this email and I'll get you set up the same da
 ${c.name}
 \`\`\`
 
+### Waitlist 1: You're on the list for ${c.name}
+\`\`\`
+Hi {{name}},
+
+You're on the waitlist for ${c.name}. We built it for ${c.targetCustomer || "people like you"}: ${c.idea}
+
+The live product is at /c/${c.slug}. Reply to this email if you want early access or have a question.
+
+${c.name}
+\`\`\`
+
+### Waitlist 2: How ${c.name} works
+\`\`\`
+Hi {{name}},
+
+A short picture of ${c.name}: you join, we set it up around how you already work, and you get a clear next step instead of another tool to babysit.
+
+If you want a walkthrough, reply with a time that suits you.
+
+${c.name}
+\`\`\`
+
+### Waitlist 3: Ready when you are
+\`\`\`
+Hi {{name}},
+
+Last note from the waitlist. You can start a paid plan at /c/${c.slug}/checkout whenever you are ready, or stay on the list and we will write when a seat opens.
+
+If this is not useful, say so and we will stop.
+
+${c.name}
+\`\`\`
+
 ## Lead sources to add
 - Google Maps listings for ${c.targetCustomer || "the target segment"} in your city.
 - Members of the trade association or local chamber.
 - Recent posts asking for recommendations in Facebook groups and Reddit.
 - LinkedIn search by job title and company size.
-- Directories, marketplaces and app-store listings in the niche.`;
+- Directories, marketplaces and app-store listings in the niche. Do not invent the addresses — paste them in Workspace.`;
     },
   },
   {

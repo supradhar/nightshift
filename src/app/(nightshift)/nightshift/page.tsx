@@ -116,7 +116,7 @@ export default async function NightshiftLanding() {
             <ul className="mt-6 grid gap-3 text-sm">
               {[
                 "Company stack provisioned on create: hosted site, database, waitlist, checkout, admin, downloadable repo",
-                "Outreach emails sent to your lead list through your own mailbox",
+                "Waitlist signups get a welcome email immediately; pasted leads get a 3-step sequence. Resend is the free Postmark equivalent",
                 "Social posts pushed to any scheduler through a webhook",
                 "Support replies drafted for every message you paste in",
                 "P&L, burn and runway from the ledger you keep in one place",
