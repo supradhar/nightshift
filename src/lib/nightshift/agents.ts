@@ -117,7 +117,7 @@ Ten conversations with real prospects, a live landing page with a waitlist, and 
 - Social and Outreach: fill the top of the funnel every night.
 - Support: turn every question into a FAQ entry.
 - Finance: report cash and runway every night.
-- Engineer: keep the landing page current with the offer.`;
+- Engineer: keep the live product (site, waitlist, checkout) current with the offer.`;
     },
   },
   {
@@ -433,7 +433,7 @@ Description: Set up in minutes. Runs nightly. Free trial, no card required.
         .slice(-60)
         .map((e) => `${e.date} | ${e.kind} | ${e.label} | ${e.amount}`)
         .join("\n");
-      return `${brief(ctx)}\n\nLedger (date | kind | label | amount USD):\n${lines || "(empty)"}\n\nTotals: revenue ${s.revenue}, expenses ${s.expenses}, net ${s.net}.\n\nWrite a finance report: P&L summary table, monthly burn and runway (state assumptions), pricing and unit-economics observations, and 3 recommended actions. If the ledger is empty, explain what to log and propose a starting budget. Under 500 words.`;
+      return `${brief(ctx)}\n\nLedger (date | kind | label | amount USD):\n${lines || "(empty)"}\n\nTotals: revenue ${s.revenue}, expenses ${s.expenses}, net ${s.net}.\nCheckout and waitlist numbers also live on the company product at /c/${ctx.company.slug}. Count revenue from the ledger only.\n\nWrite a finance report: P&L summary table, monthly burn and runway (state assumptions), pricing and unit-economics observations, and 3 recommended actions. If the ledger is empty, explain what to log and propose a starting budget. Under 500 words.`;
     },
     draft: (ctx) => {
       const c = ctx.company;
@@ -468,14 +468,14 @@ ${c.ledger.length ? "" : "- The ledger is empty. Log every subscription, domain,
     key: "engineer",
     name: "Engineer",
     role: "Builder",
-    description: "Builds and updates your landing page, live at your company's site URL the moment it ships.",
+    description: "Deploys your live product: landing page, waitlist, checkout and company database at /c/<slug>.",
     schedule: "Each cycle",
     credits: 1,
     document: "website_spec",
     system:
       "You are a senior front-end engineer and conversion copywriter. Output ONLY a complete, valid, self-contained HTML5 document: inline CSS in a <style> tag, no external scripts, no <script> tags, no external images (use CSS shapes, gradients and emoji instead). Mobile-first, accessible, fast. Do not wrap the output in Markdown fences.",
     prompt: (ctx) =>
-      `${brief(ctx)}\n\nBuild the marketing landing page for ${ctx.company.name}. Sections: hero with a specific headline and a single call to action (a mailto: or a form that posts to nothing yet is fine), the problem, how it works in three steps, benefits, pricing (a simple monthly plan with a free trial), FAQ (4 items), footer. Use the offer and positioning from the documents. Modern, clean, high contrast, generous spacing, system font stack.`,
+      `${brief(ctx)}\n\nBuild the marketing landing page for ${ctx.company.name}. The platform already provisions database, waitlist, checkout and admin — do not invent fake forms. Sections: hero with a specific headline and a single call to action linking to #join or #pricing, the problem, how it works in three steps, benefits, pricing (a simple monthly plan), FAQ (4 items), footer. Use the offer and positioning from the documents. Modern, clean, high contrast, generous spacing, system font stack.`,
     draft: (ctx) => landingPageHtml(ctx.company),
   },
 ];
@@ -530,7 +530,7 @@ export function landingPageHtml(c: Company): string {
       <span class="pill">For ${customer}</span>
       <h1>${idea}. Done while you sleep.</h1>
       <p class="lead">${description}</p>
-      <p><a class="btn" href="#pricing">Start free trial</a> &nbsp; <a class="btn ghost" href="#how">See how it works</a></p>
+      <p><a class="btn" href="#join">Join waitlist</a> &nbsp; <a class="btn ghost" href="#how">See how it works</a></p>
       <p style="color:var(--muted);font-size:14px">Set up in ten minutes. Cancel any time.</p>
     </div>
     <div class="card"><div class="mock">
@@ -549,7 +549,7 @@ export function landingPageHtml(c: Company): string {
   <section id="pricing"><h2>Simple pricing</h2><div class="price">
     <div>Monthly plan</div><div class="amt">$29<span style="font-size:16px;font-weight:500;color:var(--muted)">/month</span></div>
     <ul><li>Unlimited nightly runs</li><li>Morning summary by email</li><li>Human support within one business day</li><li>14-day free trial, no card required</li></ul>
-    <a class="btn" href="mailto:hello@example.com?subject=${encodeURIComponent(c.name + " trial")}">Start free trial</a>
+    <a class="btn" href="#join">Start free trial</a>
   </div></section>
   <section id="faq"><h2>Questions</h2>
     <details><summary>Do I need technical skills?</summary><p>No. If you can fill in a form, you can use ${name}.</p></details>

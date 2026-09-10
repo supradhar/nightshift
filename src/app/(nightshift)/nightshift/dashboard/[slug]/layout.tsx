@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ExternalLinkIcon } from "lucide-react";
 import { loadOwnedCompany } from "@/lib/nightshift/page-helpers";
 import { nightshift } from "@/lib/nightshift/store";
+import { ensureProvisioned } from "@/lib/nightshift/product/provision";
 import { STATUS_LABELS, cycleQueued } from "@/lib/nightshift/types";
 import { RunCycleButton, LiveRefresh } from "@/components/nightshift/run-controls";
 import { CompanyTabs } from "@/components/nightshift/company-tabs";
@@ -11,9 +12,10 @@ import { Button } from "@/components/ui/button";
 export default async function CompanyLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { company } = await loadOwnedCompany(slug);
+  await ensureProvisioned(company);
   const running = (await nightshift.hasRunningTask(company.id)) || cycleQueued(company);
   const base = `/nightshift/dashboard/${company.slug}`;
-  const siteHref = company.websiteHtml ? `/nightshift/site/${company.slug}` : company.externalUrl;
+  const siteHref = company.externalUrl || `/c/${company.slug}`;
 
   return (
     <div className="grid gap-6">
@@ -27,12 +29,10 @@ export default async function CompanyLayout({ children, params }: { children: Re
           <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{company.idea}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {siteHref && (
-            <Button variant="outline" render={<a href={siteHref} target="_blank" rel="noreferrer noopener" />}>
-              <ExternalLinkIcon data-icon="inline-start" />
-              View website
-            </Button>
-          )}
+          <Button variant="outline" render={<a href={siteHref} target="_blank" rel="noreferrer noopener" />}>
+            <ExternalLinkIcon data-icon="inline-start" />
+            View website
+          </Button>
           <RunCycleButton companyId={company.id} disabled={running} />
         </div>
       </div>

@@ -123,9 +123,16 @@ export async function createCompany(_prev: FormState, fd: FormData): Promise<For
   if ("error" in briefs) return { error: briefs.error };
 
   const company = await nightshift.createCompany({ userId: user.id, ...parsed.value });
+  const { ensureProvisioned, publishLanding } = await import("./product/provision");
+  const { landingPageHtml } = await import("./agents");
+  await ensureProvisioned(company);
+  const html = await publishLanding(company, landingPageHtml(company), true);
   await nightshift.mutateCompany(company.id, (c) => {
     if (briefs.files.length) c.briefFiles.push(...briefs.files);
     c.pendingCycleAt = new Date().toISOString();
+    c.websiteHtml = html;
+    c.websiteUpdatedAt = new Date().toISOString();
+    if (!parsed.value.externalUrl) c.websiteStatus = "under_construction";
   });
   after(async () => {
     await runCycle(company.id, "onboarding");
@@ -173,7 +180,11 @@ export async function deleteBriefFile(fd: FormData) {
 
 export async function deleteCompany(fd: FormData) {
   const owned = await ownedCompany(str(fd, "id"));
-  if (owned) await nightshift.deleteCompany(owned.company.id);
+  if (owned) {
+    const { productStore } = await import("./product/store");
+    await productStore.remove(owned.company.slug);
+    await nightshift.deleteCompany(owned.company.id);
+  }
   redirect(HOME);
 }
 

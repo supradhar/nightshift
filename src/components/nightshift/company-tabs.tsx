@@ -10,6 +10,7 @@ const TABS = [
   { href: "/agents", label: "Agents" },
   { href: "/activity", label: "Activity" },
   { href: "/workspace", label: "Workspace" },
+  { href: "/stack", label: "Stack" },
   { href: "/settings", label: "Settings" },
 ];
 

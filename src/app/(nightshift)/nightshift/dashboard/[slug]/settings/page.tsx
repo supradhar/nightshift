@@ -36,12 +36,19 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
             <Conn ok={pub.resend || pub.smtp} label="Email" value={pub.resend ? "Resend" : pub.smtp ? "SMTP" : "Outbox only"} hint="Outreach still queues in Sent without a key." />
             <Conn ok={pub.social} label="Social webhook" value={pub.social ? "Connected" : "Workspace only"} hint="Posts publish in Workspace either way." />
             <Conn ok={pub.ads} label="Ads webhook" value={pub.ads ? "Connected" : "Workspace only"} hint="Campaigns launch in Workspace either way." />
+            <p className="pt-2 text-xs text-muted-foreground">
+              Hosting, database, checkout and the downloadable repo are on the{" "}
+              <a className="underline-offset-4 hover:underline" href={`/nightshift/dashboard/${company.slug}/stack`}>
+                Stack
+              </a>{" "}
+              tab.
+            </p>
           </dl>
         </section>
 
         <section className="rounded-2xl border border-destructive/30 bg-card p-6">
           <h2 className="font-semibold">Delete company</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Removes the company, its documents, tasks, leads, inbox and ledger. Cannot be undone.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Removes the company, documents, tasks, leads, inbox, ledger and the provisioned product database. Cannot be undone.</p>
           <div className="mt-4">
             <DeleteCompanyButton companyId={company.id} name={company.name} />
           </div>

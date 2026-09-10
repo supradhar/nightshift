@@ -59,8 +59,8 @@ export default async function CompanyOverview({
           <MoonStarIcon />
           <AlertTitle>Your team is on it</AlertTitle>
           <AlertDescription>
-            The onboarding cycle is running: mission, research, competitors, content, outreach, support, finance, landing page, then
-            your first morning plan. This page updates as each agent finishes.
+            The stack is already provisioned (site, database, waitlist, checkout). The onboarding cycle is writing the mission,
+            research, content and a first morning plan. This page updates as each agent finishes.
           </AlertDescription>
         </Alert>
       )}
@@ -95,8 +95,8 @@ export default async function CompanyOverview({
           icon={GlobeIcon}
           label="Website"
           value={WEBSITE_LABELS[company.websiteStatus]}
-          hint={company.websiteUpdatedAt ? `Updated ${relativeTime(company.websiteUpdatedAt)}` : company.externalUrl ? "Your existing site" : "Engineer builds it on the first cycle"}
-          href={company.websiteHtml ? `/nightshift/site/${company.slug}` : company.externalUrl}
+          hint={company.websiteUpdatedAt ? `Updated ${relativeTime(company.websiteUpdatedAt)}` : "Live at /c/" + company.slug}
+          href={`/c/${company.slug}`}
           external
         />
         <Stat

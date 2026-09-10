@@ -17,7 +17,7 @@ interface StripeEvent {
       customer_email?: string | null;
       customer_details?: { email?: string | null } | null;
       amount_total?: number | null;
-      metadata?: { tier?: string } | null;
+      metadata?: { tier?: string; kind?: string; slug?: string; orderId?: string } | null;
     };
   };
 }
@@ -40,6 +40,12 @@ export async function POST(req: Request) {
 
   switch (event.type) {
     case "checkout.session.completed": {
+      if (obj.metadata?.kind === "company_product" && obj.metadata.slug && obj.metadata.orderId) {
+        const { fulfillPaidOrder } = await import("@/lib/nightshift/product/checkout");
+        const company = await nightshift.getCompanyBySlug(obj.metadata.slug);
+        if (company) await fulfillPaidOrder(company, obj.metadata.orderId, "paid", obj.id);
+        break;
+      }
       let user = obj.client_reference_id ? await reviews.getUser(obj.client_reference_id) : undefined;
       const email = obj.customer_details?.email ?? obj.customer_email ?? undefined;
       if (!user && email) user = await reviews.findUserByEmail(email);

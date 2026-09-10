@@ -1,5 +1,6 @@
 import { Trash2Icon } from "lucide-react";
 import { loadOwnedCompany } from "@/lib/nightshift/page-helpers";
+import { ensureProvisioned } from "@/lib/nightshift/product/provision";
 import { deleteInboxMessage, deleteLead, deleteLedgerEntry, setCampaignStatus } from "@/lib/nightshift/actions";
 import { connectionsFor, mailDeliveryMode } from "@/lib/nightshift/deliver";
 import { formatDate, relativeTime } from "@/lib/format";
@@ -20,6 +21,7 @@ function money(n: number) {
 export default async function WorkspacePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { user, company } = await loadOwnedCompany(slug);
+  const product = await ensureProvisioned(company);
   const mail = mailDeliveryMode(await connectionsFor(user.id));
   const revenue = company.ledger.filter((e) => e.kind === "revenue").reduce((s, e) => s + e.amount, 0);
   const expenses = company.ledger.filter((e) => e.kind === "expense").reduce((s, e) => s + e.amount, 0);
@@ -30,9 +32,36 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
       <div>
         <h2 className="text-lg font-semibold">Workspace</h2>
         <p className="text-sm text-muted-foreground">
-          The real-world inputs your agents act on: leads to contact, customer messages to answer, and the money in and out.
+          The real-world inputs your agents act on: waitlist signups from the live site, leads to contact, customer messages, and the money in and out.
         </p>
       </div>
+
+      <section id="waitlist" className="rounded-2xl border border-border bg-card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-semibold">Product waitlist</h3>
+            <p className="text-xs text-muted-foreground">
+              {product.waitlist.length} signed up from{" "}
+              <a className="underline-offset-4 hover:underline" href={`/c/${company.slug}`} target="_blank" rel="noreferrer noopener">
+                /c/{company.slug}
+              </a>
+              . Checkout orders land in the ledger automatically.
+            </p>
+          </div>
+        </div>
+        <ul className="mt-4 max-h-56 divide-y divide-border overflow-y-auto text-sm">
+          {!product.waitlist.length && <li className="py-6 text-center text-muted-foreground">No signups yet. Share the public site.</li>}
+          {product.waitlist.map((w) => (
+            <li key={w.id} className="flex items-center gap-3 py-2">
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">{w.name || w.email}</p>
+                <p className="truncate text-xs text-muted-foreground">{w.email}</p>
+              </div>
+              <span className="shrink-0 text-xs text-muted-foreground">{relativeTime(w.createdAt)}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section id="leads" className="rounded-2xl border border-border bg-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">

@@ -49,10 +49,10 @@ export default async function NightshiftLanding() {
           </span>
           <h1 className="mt-5 text-4xl font-bold tracking-tight sm:text-5xl">AI that runs your company while you sleep.</h1>
           <p className="mt-5 max-w-xl text-lg text-muted-foreground">
-            Describe the company. Agents start immediately: a CEO sets priorities and specialists do the research, write the
-            posts and outreach, answer support, keep the books and ship the website. Auto-run keeps going around the clock
-            (or hourly, every four hours, or once a night — you choose). You still get a morning plan with the three things
-            only you can do.
+            Describe the company. Nightshift provisions the stack immediately — a live site, company database, waitlist,
+            checkout and admin — then nine agents start: a CEO sets priorities and specialists research, write outreach,
+            answer support, keep the books and ship the product. Auto-run keeps going around the clock. You still get a
+            morning plan with the three things only you can do.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <Button size="lg" render={<Link href={start} />}>
@@ -73,7 +73,7 @@ export default async function NightshiftLanding() {
           <Step
             n="1"
             title="Describe the company"
-            body="Name, one-line idea, who it is for. The CEO agent writes the mission, the researcher maps the market and the Engineer ships a landing page within minutes."
+            body="Name, one-line idea, who it is for. The stack is provisioned at once (site, database, waitlist, checkout). The CEO writes the mission and the Engineer deploys the public product."
           />
           <Step
             n="2"
@@ -115,7 +115,7 @@ export default async function NightshiftLanding() {
             <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">It does the work, not just the talking</h2>
             <ul className="mt-6 grid gap-3 text-sm">
               {[
-                "Landing page built and hosted for every company, updated as the offer sharpens",
+                "Company stack provisioned on create: hosted site, database, waitlist, checkout, admin, downloadable repo",
                 "Outreach emails sent to your lead list through your own mailbox",
                 "Social posts pushed to any scheduler through a webhook",
                 "Support replies drafted for every message you paste in",

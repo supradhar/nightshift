@@ -18,8 +18,8 @@ export default async function NewCompanyPage({ searchParams }: { searchParams: P
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">{first ? "Start your first company" : "New company"}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Write as much as you have, and attach PDFs, Word docs or notes. Auto-run is on: the agents start the moment you
-          save, then keep cycling 24/7 unless you pick another cadence.
+          Write as much as you have, and attach PDFs, Word docs or notes. Saving provisions the company stack (live site,
+          database, waitlist, checkout) and starts the agents. Auto-run stays on 24/7 unless you pick another cadence.
         </p>
       </div>
 

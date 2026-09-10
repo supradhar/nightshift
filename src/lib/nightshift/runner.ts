@@ -216,15 +216,25 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
     let summary: string | undefined;
 
     if (agentKey === "engineer") {
+      const { ensureProvisioned, publishLanding, stackHealth, recordHealth } = await import("./product/provision");
+      const { productStore } = await import("./product/store");
       const html = sanitizeHtml(output);
+      await ensureProvisioned(company);
+      const wired = await publishLanding(company, html, false);
+      const product = await productStore.get(company.slug);
+      const health = stackHealth(company, product!, wired);
+      await recordHealth(company.slug, health);
+      if (!health.ok) {
+        throw new Error(`Deploy health check failed: ${health.reason ?? "site not taking signups"}`);
+      }
       await nightshift.mutateCompany(companyId, (c) => {
-        c.websiteHtml = html;
+        c.websiteHtml = wired;
         c.websiteUpdatedAt = new Date().toISOString();
         c.websiteStatus = "live";
       });
-      actions.push("Published a new version of the landing page.");
-      summary = "Rebuilt and published the landing page from the current offer.";
-      output = `# Landing page updated\n\nThe Engineer rebuilt the landing page from the current mission, research and offer.\n\n- Size: ${(html.length / 1024).toFixed(1)} KB, single self-contained HTML file\n- No external scripts or trackers\n- Open it from the Website card on the dashboard\n\nTo publish elsewhere, download the HTML and upload it to any static host (Netlify, Cloudflare Pages, GitHub Pages).`;
+      actions.push(`Deployed ${company.slug} to /c/${company.slug} (waitlist + checkout wired). Health check passed.`);
+      summary = `Rebuilt the product site and passed the deploy checkpoint (${health.waitlist} waitlist, ${health.customers} customers).`;
+      output = `# Product deployed\n\nThe Engineer published a new version and Nightshift ran the provision checkpoint (write files → company database → health check).\n\n- Public site: \`/c/${company.slug}\`\n- Checkout: \`/c/${company.slug}/checkout\`\n- Admin: \`/c/${company.slug}/admin\`\n- Size: ${(wired.length / 1024).toFixed(1)} KB\n- Waitlist form posts to this server (not a dead mailto)\n- Health: ${health.waitlist} waitlist, ${health.customers} customers, ${health.orders} orders\n\nDownload the repo ZIP from the Stack tab if you want to host this elsewhere. Nightshift does not take a cut of company revenue.`;
     }
 
     if (agentKey === "social") {
@@ -458,7 +468,7 @@ export function scrubCycleCopy(text: string): string {
 
 function activityBrief(ctx: AgentContext) {
   const c = ctx.company;
-  return `Company: ${c.name}\nIdea: ${c.idea}\nTarget customer: ${c.targetCustomer}\nStage: ${c.status}; website: ${c.websiteStatus}\nToday: ${ctx.dateLabel}`;
+  return `Company: ${c.name}\nIdea: ${c.idea}\nTarget customer: ${c.targetCustomer}\nStage: ${c.status}; website: ${c.websiteStatus}\nPublic product: /c/${c.slug} (waitlist + checkout)\nToday: ${ctx.dateLabel}`;
 }
 
 function draftReport(

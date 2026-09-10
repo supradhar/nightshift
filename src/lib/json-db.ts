@@ -6,10 +6,14 @@ import path from "node:path";
  * Good for a single always-on Node process; swap for SQLite/Postgres when a
  * second instance or tens of thousands of rows show up.
  */
-export function createJsonDb<T extends object>(fileName: string, empty: () => T) {
-  const dir = process.env.FLOWFORGE_DATA_DIR
+export function dataDir() {
+  return process.env.FLOWFORGE_DATA_DIR
     ? path.resolve(process.env.FLOWFORGE_DATA_DIR)
     : path.join(process.cwd(), "data");
+}
+
+export function createJsonDb<T extends object>(fileName: string, empty: () => T) {
+  const dir = dataDir();
   const file = path.join(dir, fileName);
   const key = `__jsondb:${fileName}`;
   const g = globalThis as unknown as Record<string, { data?: T; write?: Promise<void>; update?: Promise<void> }>;
@@ -42,7 +46,7 @@ export function createJsonDb<T extends object>(fileName: string, empty: () => T)
     if (!data) return;
     const prev = slot.write ?? Promise.resolve();
     const next = prev.then(async () => {
-      await fs.mkdir(dir, { recursive: true });
+      await fs.mkdir(path.dirname(file), { recursive: true });
       const tmp = `${file}.${process.pid}.tmp`;
       await fs.writeFile(tmp, JSON.stringify(data, null, 2), "utf8");
       await fs.rename(tmp, file);
