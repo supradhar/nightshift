@@ -263,6 +263,11 @@ export const nightshift = {
         d.connections.push(row);
       }
       Object.assign(row, patch, { updatedAt: now() });
+      const clearable = ["resendApiKey", "smtpPass", "smtpHost", "smtpUser", "smtpFrom", "socialWebhookUrl", "adsWebhookUrl"] as const;
+      for (const key of clearable) {
+        if (patch[key] === "") delete row[key];
+      }
+      row.updatedAt = now();
       return row;
     });
   },

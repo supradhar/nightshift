@@ -60,7 +60,7 @@ export default async function NightshiftLanding() {
               <ArrowRightIcon data-icon="inline-end" />
             </Button>
             <Button size="lg" variant="outline" render={<a href="#how" />}>
-              See a night&apos;s work
+              See how a cycle works
             </Button>
           </div>
           <p className="mt-3 text-xs text-muted-foreground">Free trial with 10 credits. No card required.</p>
@@ -83,7 +83,7 @@ export default async function NightshiftLanding() {
           <Step
             n="3"
             title="You read the morning plan"
-            body="What happened overnight, the top three things only you can do today, and one question that would unblock the most progress. Delivered to your inbox."
+            body="What happened this cycle, the top three things only you can do today, and one question that would unblock the most progress. Delivered to your inbox."
           />
         </div>
       </section>

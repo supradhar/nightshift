@@ -82,7 +82,7 @@ export default async function DashboardPage() {
 
       <Card className="border-violet-500/40 bg-violet-500/5">
         <CardHeader>
-          <CardTitle>Nightshift — AI that runs companies overnight</CardTitle>
+          <CardTitle>Nightshift — AI that runs companies 24/7</CardTitle>
           <CardDescription>
             {aiMode() === "draft"
               ? "Agents run in draft mode. Add AI_API_KEY (Groq, OpenRouter, Gemini, OpenAI) or ANTHROPIC_API_KEY for model-written work."

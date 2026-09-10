@@ -88,6 +88,9 @@ export interface Lead {
   /** Set once the outreach agent has emailed this lead. */
   contactedAt?: string;
   lastSubject?: string;
+  /** 1, 2 or 3 — which email in the sequence was last sent. */
+  sequenceStep?: number;
+  lastEmailedAt?: string;
 }
 
 export interface InboxMessage {
@@ -98,6 +101,8 @@ export interface InboxMessage {
   /** Reply drafted by the support agent. */
   draftReply?: string;
   draftedAt?: string;
+  /** Set when the founder sends the reply. */
+  sentAt?: string;
 }
 
 export interface LedgerEntry {

@@ -1,13 +1,15 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { Loader2Icon, PlusIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Loader2Icon, PlusIcon, SendIcon } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { FormState } from "@/lib/reviews/actions";
-import { addInboxMessage, addLeads, addLedgerEntry } from "@/lib/nightshift/actions";
+import { addInboxMessage, addLeads, addLedgerEntry, sendSupportReply } from "@/lib/nightshift/actions";
 
 function useResetOnOk(state: FormState) {
   const ref = useRef<HTMLFormElement>(null);
@@ -17,6 +19,25 @@ function useResetOnOk(state: FormState) {
     prevOk.current = Boolean(state.ok);
   }, [state]);
   return ref;
+}
+
+function useOkToast(state: FormState, message: string) {
+  const last = useRef(state);
+  const router = useRouter();
+  useEffect(() => {
+    if (state === last.current) return;
+    last.current = state;
+    if (state.error) toast.error(state.error);
+    else if (state.ok) {
+      toast.success(state.message || message);
+      const id = setInterval(() => router.refresh(), 2500);
+      const stop = setTimeout(() => clearInterval(id), 25_000);
+      return () => {
+        clearInterval(id);
+        clearTimeout(stop);
+      };
+    }
+  }, [state, message, router]);
 }
 
 function ErrorLine({ state }: { state: FormState }) {
@@ -33,7 +54,9 @@ export function LeadsForm({ companyId }: { companyId: string }) {
   const [leads, setLeads] = useState("");
   const ref = useResetOnOk(state);
   useEffect(() => {
-    if (state.ok) setLeads("");
+    if (!state.ok) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset controlled field after successful action
+    setLeads("");
   }, [state.ok]);
   return (
     <form id="ns-leads-form" ref={ref} action={action} className="grid gap-3">
@@ -64,11 +87,13 @@ export function InboxForm({ companyId }: { companyId: string }) {
   const [from, setFrom] = useState("");
   const [body, setBody] = useState("");
   const ref = useResetOnOk(state);
+  useOkToast(state, "Saved. Support is drafting a reply.");
   useEffect(() => {
-    if (state.ok) {
-      setFrom("");
-      setBody("");
-    }
+    if (!state.ok) return;
+    /* eslint-disable react-hooks/set-state-in-effect -- reset controlled fields after successful action */
+    setFrom("");
+    setBody("");
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, [state.ok]);
   return (
     <form id="ns-inbox-form" ref={ref} action={action} className="grid gap-3">
@@ -102,6 +127,7 @@ export function InboxForm({ companyId }: { companyId: string }) {
 export function LedgerForm({ companyId }: { companyId: string }) {
   const [state, action, pending] = useActionState(addLedgerEntry, {});
   const ref = useResetOnOk(state);
+  useOkToast(state, "Saved. Finance is updating the report.");
   const today = new Date().toISOString().slice(0, 10);
   return (
     <form id="ns-ledger-form" ref={ref} action={action} className="grid gap-3 sm:grid-cols-[auto_1fr_auto_auto_auto] sm:items-end">
@@ -136,6 +162,39 @@ export function LedgerForm({ companyId }: { companyId: string }) {
       </Button>
       <div className="sm:col-span-5">
         <ErrorLine state={state} />
+      </div>
+    </form>
+  );
+}
+
+export function SupportReplyForm({
+  companyId,
+  messageId,
+  draft,
+  canSend,
+}: {
+  companyId: string;
+  messageId: string;
+  draft: string;
+  canSend: boolean;
+}) {
+  const [state, action, pending] = useActionState(sendSupportReply, {});
+  const [text, setText] = useState(draft);
+  useOkToast(state, "Reply sent.");
+  return (
+    <form action={action} className="mt-3 grid gap-2">
+      <input type="hidden" name="id" value={companyId} />
+      <input type="hidden" name="messageId" value={messageId} />
+      <Textarea name="reply" rows={6} value={text} onChange={(e) => setText(e.target.value)} />
+      <div className="flex flex-wrap items-center gap-2">
+        {canSend ? (
+          <Button type="submit" size="sm" disabled={pending}>
+            {pending ? <Loader2Icon data-icon="inline-start" className="animate-spin" /> : <SendIcon data-icon="inline-start" />}
+            Send
+          </Button>
+        ) : (
+          <p className="text-xs text-muted-foreground">The sender isn’t a valid email, so this can’t be sent. Copy the draft instead.</p>
+        )}
       </div>
     </form>
   );

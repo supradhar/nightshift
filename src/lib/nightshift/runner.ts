@@ -9,6 +9,8 @@ import { cadenceScheduleLabel, companyAutoRun, companyCadence, type AdCampaign, 
 
 const MAX_OUTREACH_PER_RUN = 5;
 const MAX_SUPPORT_PER_RUN = 5;
+/** Wait this long after email N before sending N+1. */
+const FOLLOWUP_GAP_MS = 2 * 86_400_000;
 
 export interface RunOptions {
   trigger: TaskTrigger;
@@ -74,6 +76,50 @@ function titleOf(markdown: string, fallback: string): string {
 
 function codeBlocks(markdown: string): string[] {
   return [...markdown.matchAll(/```[a-z]*\n([\s\S]*?)```/g)].map((m) => m[1].trim()).filter(Boolean);
+}
+
+function parseOutreachEmails(output: string): { step: number; subject: string; body: string }[] {
+  const found: { step: number; subject: string; body: string }[] = [];
+  const re = /###\s*Email\s*(\d+)\s*:\s*([^\n]+)\s*```(?:[a-z]*)\n([\s\S]*?)```/gi;
+  for (const m of output.matchAll(re)) {
+    found.push({ step: Number(m[1]), subject: m[2].trim(), body: m[3].trim() });
+  }
+  if (!found.length) {
+    const bodies = codeBlocks(output);
+    if (bodies[0]) found.push({ step: 1, subject: "Quick question", body: bodies[0] });
+  }
+  return found.sort((a, b) => a.step - b.step);
+}
+
+function fillLeadTemplate(body: string, lead: { name: string; company: string }) {
+  return body.replace(/\{\{\s*name\s*\}\}/gi, lead.name || "there").replace(/\{\{\s*company\s*\}\}/gi, lead.company || "your business");
+}
+
+function leadStep(lead: { contactedAt?: string; sequenceStep?: number }) {
+  return lead.sequenceStep ?? (lead.contactedAt ? 1 : 0);
+}
+
+function followUpDue(lead: { contactedAt?: string; lastEmailedAt?: string; sequenceStep?: number }, now: number): 2 | 3 | null {
+  const step = leadStep(lead);
+  const last = Date.parse(lead.lastEmailedAt ?? lead.contactedAt ?? "");
+  if (!Number.isFinite(last)) return null;
+  if (step === 1 && now - last >= FOLLOWUP_GAP_MS) return 2;
+  if (step === 2 && now - last >= FOLLOWUP_GAP_MS) return 3;
+  return null;
+}
+
+/** Models invent "[Your Name]" even when told not to. */
+export function scrubSupportReply(text: string, companyName: string): string {
+  let out = text
+    .replace(/\[Your Name\]/gi, `${companyName} support`)
+    .replace(/\[Name\]/gi, companyName)
+    .replace(/\[Your Company\]/gi, companyName)
+    .replace(/\bTODO\b/g, "")
+    .trim();
+  if (!new RegExp(companyName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i").test(out.slice(-160))) {
+    out = `${out.replace(/\s+$/, "")}\n\nBest,\n${companyName} support`;
+  }
+  return out;
 }
 
 function platformFromHeading(heading: string, index: number): SocialPlatform {
@@ -206,36 +252,53 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
 
     if (agentKey === "outreach") {
       const fresh = await nightshift.getCompany(companyId);
-      const pending = (fresh?.leads ?? []).filter((l) => !l.contactedAt).slice(0, MAX_OUTREACH_PER_RUN);
-      const first = codeBlocks(output)[0];
-      const subject = output.match(/###\s*Email 1:\s*(.+)/)?.[1]?.trim() ?? `Quick question about ${company.idea}`;
+      const emails = parseOutreachEmails(output);
+      const emailFor = (step: number) => emails.find((e) => e.step === step) ?? emails[0];
       summary = `Wrote a 3-email sequence for ${company.targetCustomer || "the target customer"}.`;
-      if (!pending.length) {
-        actions.push("No new leads in the list. Add leads in Workspace to start sending.");
-      } else if (first) {
+      const now = Date.now();
+      const leads = fresh?.leads ?? [];
+      const newcomers = leads.filter((l) => leadStep(l) === 0).slice(0, MAX_OUTREACH_PER_RUN);
+      const followUps = leads
+        .filter((l) => followUpDue(l, now))
+        .slice(0, Math.max(0, MAX_OUTREACH_PER_RUN - newcomers.length));
+      const queue = [
+        ...newcomers.map((lead) => ({ lead, step: 1 as const })),
+        ...followUps.map((lead) => ({ lead, step: followUpDue(lead, now)! })),
+      ];
+      if (!queue.length) {
+        actions.push("No new leads or due follow-ups. Add leads in Workspace, or wait for email 2/3.");
+      } else if (!emailFor(1)) {
+        actions.push("Sequence is missing an email body — the document was saved for you to edit.");
+      } else {
         const cfg = await connectionsFor(company.userId);
         const mode = mailDeliveryMode(cfg);
         let sent = 0;
-        for (const lead of pending) {
-          const body = first.replace(/\{\{\s*name\s*\}\}/g, lead.name || "there").replace(/\{\{\s*company\s*\}\}/g, lead.company || "your business");
+        for (const { lead, step } of queue) {
+          const tmpl = emailFor(step);
+          if (!tmpl) continue;
+          const body = fillLeadTemplate(tmpl.body, lead);
           try {
-            await deliverAndRecord(companyId, company.userId, { to: lead.email, subject, text: body });
+            await deliverAndRecord(companyId, company.userId, { to: lead.email, subject: tmpl.subject, text: body });
             sent += 1;
             await nightshift.mutateCompany(companyId, (c) => {
               const l = c.leads.find((x) => x.id === lead.id);
               if (l) {
-                l.contactedAt = new Date().toISOString();
-                l.lastSubject = subject;
+                const ts = new Date().toISOString();
+                l.contactedAt = l.contactedAt ?? ts;
+                l.lastEmailedAt = ts;
+                l.lastSubject = tmpl.subject;
+                l.sequenceStep = step;
               }
             });
           } catch (err) {
             actions.push(`Could not email ${lead.email}: ${err instanceof Error ? err.message : "error"}`);
           }
         }
+        const followN = queue.filter((q) => q.step > 1).length;
         actions.push(
           mode === "outbox"
-            ? `Queued email 1 to ${sent} lead${sent === 1 ? "" : "s"} in Sent. Connect Resend or SMTP in Settings to deliver to real inboxes.`
-            : `Sent email 1 to ${sent} lead${sent === 1 ? "" : "s"} via ${mode}.`,
+            ? `Queued ${sent} email${sent === 1 ? "" : "s"} in Sent${followN ? ` (${followN} follow-up${followN === 1 ? "" : "s"})` : ""}. Connect Resend or SMTP in Settings to deliver to real inboxes.`
+            : `Sent ${sent} email${sent === 1 ? "" : "s"} via ${mode}${followN ? `, including ${followN} follow-up${followN === 1 ? "" : "s"}` : ""}.`,
         );
       }
     }
@@ -294,13 +357,15 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
       const fresh = await nightshift.getCompany(companyId);
       const waiting = (fresh?.inbox ?? []).filter((m) => !m.draftReply).slice(0, MAX_SUPPORT_PER_RUN);
       for (const msg of waiting) {
-        const reply =
+        const reply = scrubSupportReply(
           (await generate({
             system: agent.system,
-            prompt: `Company: ${company.name}. Idea: ${company.idea}.\n\nSupport playbook:\n${output.slice(0, 3000)}\n\nCustomer message from ${msg.from}:\n"""${msg.body}"""\n\nWrite the reply email body only (no subject), under 120 words.`,
+            prompt: `Company: ${company.name}. Idea: ${company.idea}.\n\nSupport playbook:\n${output.slice(0, 3000)}\n\nCustomer message from ${msg.from}:\n"""${msg.body}"""\n\nWrite the reply email body only (no subject), under 120 words. Sign off as "${company.name} support". Never use placeholders like [Your Name].`,
             maxTokens: 400,
           })) ??
-          `Hi ${msg.from.split("@")[0] || "there"},\n\nThanks for getting in touch. Here is the short answer: ${company.name} handles ${company.idea.toLowerCase()} automatically and sends you a summary, so this is exactly the kind of question we can help with.\n\nCould you tell me a little more about your set-up so I can give you a precise answer? Reply to this email and I will get back to you within one business day.\n\nBest,\n${company.name} support`;
+            `Hi ${msg.from.split("@")[0] || "there"},\n\nThanks for getting in touch. Here is the short answer: ${company.name} handles ${company.idea.toLowerCase()} automatically and sends you a summary, so this is exactly the kind of question we can help with.\n\nCould you tell me a little more about your set-up so I can give you a precise answer? Reply to this email and I will get back to you within one business day.\n\nBest,\n${company.name} support`,
+          company.name,
+        );
         await nightshift.mutateCompany(companyId, (c) => {
           const m = c.inbox.find((x) => x.id === msg.id);
           if (m) {
@@ -356,10 +421,11 @@ async function writeReport(company: Company, kind: "morning_plan" | "evening_sum
     await nightshift.addDocument({ companyId: company.id, kind, title: `${label}: ${ctx.dateLabel}`, content: output, agent: "ceo" });
     const done = (await nightshift.finishTask(task.id, { status: "done", summary: summarize(output), output }))!;
 
-    if (kind === "morning_plan") {
+    if (kind === "morning_plan" || kind === "evening_summary") {
       const owner = await reviews.getUser(company.userId);
       if (owner) {
-        await deliverAndRecord(company.id, company.userId, { to: owner.email, subject: `${company.name}: your morning plan`, text: output }).catch(() => undefined);
+        const subject = kind === "morning_plan" ? `${company.name}: your morning plan` : `${company.name}: evening summary`;
+        await deliverAndRecord(company.id, company.userId, { to: owner.email, subject, text: output }).catch(() => undefined);
       }
     }
     return done;
@@ -400,7 +466,7 @@ ${lines.join("\n")}
 
 ## Top 3 things only you can do today
 1. Read the mission document and correct anything the agents got wrong about the customer or the offer (15 min).
-2. ${extra.leadsLeft ? `Review the ${extra.leadsLeft} uncontacted leads and add five more to the list (20 min).` : "Add ten leads to the Workspace so outreach can start on the next cycle (20 min)."}
+2. ${extra.leadsLeft ? `Review the ${extra.leadsLeft} uncontacted leads (outreach emails them as soon as you add them) (20 min).` : "Add ten leads to the Workspace so outreach can start immediately (20 min)."}
 3. ${extra.inboxWaiting ? `Approve and send the ${extra.inboxWaiting} drafted support repl${extra.inboxWaiting === 1 ? "y" : "ies"} (10 min).` : "Post today's first social draft and reply to every comment (15 min)."}
 
 ## What the agents will do next

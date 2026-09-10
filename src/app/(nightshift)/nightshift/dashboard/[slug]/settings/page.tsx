@@ -1,11 +1,11 @@
 import { loadOwnedCompany } from "@/lib/nightshift/page-helpers";
-import { deleteCompany, updateCompany } from "@/lib/nightshift/actions";
+import { updateCompany } from "@/lib/nightshift/actions";
 import { aiLabel, aiMode } from "@/lib/nightshift/ai";
 import { nightshift } from "@/lib/nightshift/store";
 import { publicConnections } from "@/lib/nightshift/deliver";
 import { CompanyForm } from "@/components/nightshift/company-form";
 import { ConnectionsForm } from "@/components/nightshift/connections-form";
-import { Button } from "@/components/ui/button";
+import { DeleteCompanyButton } from "@/components/nightshift/delete-company";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +27,12 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
         <section className="rounded-2xl border border-border bg-card p-6">
           <h2 className="font-semibold">Status</h2>
           <dl className="mt-4 grid gap-3 text-sm">
-            <Conn ok={aiMode() !== "draft"} label="AI model" value={aiLabel()} hint="OpenRouter is connected on this server." />
+            <Conn
+              ok={aiMode() !== "draft"}
+              label="AI model"
+              value={aiLabel()}
+              hint={aiMode() === "draft" ? "Draft mode — add an AI key on the server for model-written work." : "Used for every agent run on this server."}
+            />
             <Conn ok={pub.resend || pub.smtp} label="Email" value={pub.resend ? "Resend" : pub.smtp ? "SMTP" : "Outbox only"} hint="Outreach still queues in Sent without a key." />
             <Conn ok={pub.social} label="Social webhook" value={pub.social ? "Connected" : "Workspace only"} hint="Posts publish in Workspace either way." />
             <Conn ok={pub.ads} label="Ads webhook" value={pub.ads ? "Connected" : "Workspace only"} hint="Campaigns launch in Workspace either way." />
@@ -37,12 +42,9 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
         <section className="rounded-2xl border border-destructive/30 bg-card p-6">
           <h2 className="font-semibold">Delete company</h2>
           <p className="mt-1 text-sm text-muted-foreground">Removes the company, its documents, tasks, leads, inbox and ledger. Cannot be undone.</p>
-          <form action={deleteCompany} className="mt-4">
-            <input type="hidden" name="id" value={company.id} />
-            <Button type="submit" variant="destructive" size="sm">
-              Delete {company.name}
-            </Button>
-          </form>
+          <div className="mt-4">
+            <DeleteCompanyButton companyId={company.id} name={company.name} />
+          </div>
         </section>
       </div>
 
@@ -51,7 +53,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
         <p className="mb-5 text-sm text-muted-foreground">
           Optional. The product works without these; connecting them delivers email to real inboxes and pushes posts/ads to your tools.
         </p>
-        <ConnectionsForm initial={pub} />
+        <ConnectionsForm initial={pub} companyId={company.id} />
       </section>
     </div>
   );

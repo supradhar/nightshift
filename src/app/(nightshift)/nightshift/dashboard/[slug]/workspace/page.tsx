@@ -1,9 +1,9 @@
 import { Trash2Icon } from "lucide-react";
 import { loadOwnedCompany } from "@/lib/nightshift/page-helpers";
-import { deleteInboxMessage, deleteLead, deleteLedgerEntry, sendSupportReply, setCampaignStatus } from "@/lib/nightshift/actions";
+import { deleteInboxMessage, deleteLead, deleteLedgerEntry, setCampaignStatus } from "@/lib/nightshift/actions";
 import { connectionsFor, mailDeliveryMode } from "@/lib/nightshift/deliver";
 import { formatDate, relativeTime } from "@/lib/format";
-import { InboxForm, LeadsForm, LedgerForm } from "@/components/nightshift/workspace-forms";
+import { InboxForm, LeadsForm, LedgerForm, SupportReplyForm } from "@/components/nightshift/workspace-forms";
 import { RunAgentButton } from "@/components/nightshift/run-controls";
 import { CopyButton } from "@/components/copy-button";
 import { Badge } from "@/components/ui/badge";
@@ -37,7 +37,7 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
           <div>
             <h3 className="font-semibold">Leads</h3>
             <p className="text-xs text-muted-foreground">
-              {company.leads.length} total · {waitingLeads} waiting. Outreach emails up to 5 new leads per run
+              {company.leads.length} total · {waitingLeads} waiting. Outreach emails new leads as soon as you add them, then follow-ups 2 days later
               {mail === "outbox" ? " into Sent (connect Resend/SMTP to deliver to inboxes)." : ` via ${mail}.`}
             </p>
           </div>
@@ -57,7 +57,11 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
                   </p>
                 </div>
                 <span className={`shrink-0 text-xs ${l.contactedAt ? "text-emerald-600" : "text-muted-foreground"}`}>
-                  {l.contactedAt ? `Emailed ${relativeTime(l.contactedAt)}` : "Waiting"}
+                  {l.sequenceStep && l.sequenceStep >= 3
+                    ? `Sequence done · ${relativeTime(l.lastEmailedAt ?? l.contactedAt)}`
+                    : l.contactedAt
+                      ? `Email ${l.sequenceStep ?? 1} · ${relativeTime(l.lastEmailedAt ?? l.contactedAt)}`
+                      : "Waiting"}
                 </span>
                 <form action={deleteLead}>
                   <input type="hidden" name="id" value={company.id} />
@@ -76,7 +80,7 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="font-semibold">Support inbox</h3>
-            <p className="text-xs text-muted-foreground">Paste customer messages here. Customer Support drafts a reply for each one; you review and send.</p>
+            <p className="text-xs text-muted-foreground">Paste customer messages here. Support drafts a reply immediately; you edit and send.</p>
           </div>
           <RunAgentButton companyId={company.id} agent="support" label="Draft replies now" />
         </div>
@@ -103,24 +107,22 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
                 {m.draftReply ? (
                   <div className="mt-3 rounded-lg bg-muted/60 p-3">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-medium text-muted-foreground">Drafted reply</p>
-                      <div className="flex items-center gap-1">
-                        <CopyButton text={m.draftReply} label="Copy reply" />
-                        {/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.from) && (
-                          <form action={sendSupportReply}>
-                            <input type="hidden" name="id" value={company.id} />
-                            <input type="hidden" name="messageId" value={m.id} />
-                            <Button type="submit" size="sm" variant="outline">
-                              Send
-                            </Button>
-                          </form>
-                        )}
-                      </div>
+                      <p className="text-xs font-medium text-muted-foreground">{m.sentAt ? `Sent ${relativeTime(m.sentAt)}` : "Drafted reply"}</p>
+                      <CopyButton text={m.draftReply} label="Copy reply" />
                     </div>
-                    <p className="mt-2 whitespace-pre-wrap text-sm">{m.draftReply}</p>
+                    {m.sentAt ? (
+                      <p className="mt-2 whitespace-pre-wrap text-sm">{m.draftReply}</p>
+                    ) : (
+                      <SupportReplyForm
+                        companyId={company.id}
+                        messageId={m.id}
+                        draft={m.draftReply}
+                        canSend={/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.from)}
+                      />
+                    )}
                   </div>
                 ) : (
-                  <p className="mt-3 text-xs text-muted-foreground">Reply not drafted yet. Runs with the next cycle or on demand.</p>
+                  <p className="mt-3 text-xs text-muted-foreground">Drafting a reply now, or it will arrive with the next cycle.</p>
                 )}
               </li>
             ))}
@@ -175,7 +177,6 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
                 : `Delivered via ${mail}.`}
             </p>
           </div>
-          <RunAgentButton companyId={company.id} agent="outreach" label="Run outreach now" />
         </div>
         <ul className="mt-4 max-h-80 divide-y divide-border overflow-y-auto text-sm">
           {!(company.sent ?? []).length && <li className="py-6 text-center text-muted-foreground">Nothing sent yet.</li>}

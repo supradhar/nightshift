@@ -75,6 +75,17 @@ function companyFields(fd: FormData) {
   return { value: { name, idea, description, targetCustomer, timezone, runHour, runCadence, autoRun, externalUrl: externalUrl || undefined } } as const;
 }
 
+function kickAgent(companyId: string, agent: AgentKey) {
+  after(async () => {
+    try {
+      if (await nightshift.hasRunningTask(companyId)) return;
+      await runAgent(companyId, agent, { trigger: "manual", charge: false });
+    } catch (err) {
+      console.error(`[nightshift] auto ${agent} failed:`, err);
+    }
+  });
+}
+
 function shouldKickCycle(prev: Company, next: { autoRun: boolean; runCadence: RunCadence }): boolean {
   if (!next.autoRun || next.runCadence === "nightly") return false;
   const switchedOn = prev.autoRun === false || companyCadence(prev) === "nightly" || companyCadence(prev) !== next.runCadence;
@@ -252,6 +263,7 @@ export async function addLeads(_prev: FormState, fd: FormData): Promise<FormStat
   });
   revalidatePath(`${HOME}/${owned.company.slug}`, "layout");
   revalidatePath(`${HOME}/${owned.company.slug}/workspace`);
+  kickAgent(owned.company.id, "outreach");
   return { ok: true };
 }
 
@@ -277,6 +289,7 @@ export async function addInboxMessage(_prev: FormState, fd: FormData): Promise<F
   });
   revalidatePath(`${HOME}/${owned.company.slug}`, "layout");
   revalidatePath(`${HOME}/${owned.company.slug}/workspace`);
+  kickAgent(owned.company.id, "support");
   return { ok: true };
 }
 
@@ -307,6 +320,7 @@ export async function addLedgerEntry(_prev: FormState, fd: FormData): Promise<Fo
   });
   revalidatePath(`${HOME}/${owned.company.slug}`, "layout");
   revalidatePath(`${HOME}/${owned.company.slug}/workspace`);
+  kickAgent(owned.company.id, "finance");
   return { ok: true };
 }
 
@@ -320,20 +334,38 @@ export async function deleteLedgerEntry(fd: FormData) {
   revalidatePath(`${HOME}/${owned.company.slug}/workspace`);
 }
 
-export async function sendSupportReply(fd: FormData) {
+export async function sendSupportReply(_prev: FormState, fd: FormData): Promise<FormState> {
   const owned = await ownedCompany(str(fd, "id"));
-  if (!owned) return;
+  if (!owned) return { error: "Company not found." };
   const messageId = str(fd, "messageId");
-  const msg = owned.company.inbox.find((m) => m.id === messageId);
-  if (!msg?.draftReply) return;
+  const reply = str(fd, "reply");
+  const fresh = await nightshift.getCompany(owned.company.id);
+  const msg = fresh?.inbox.find((m) => m.id === messageId);
+  if (!msg) return { error: "Message not found." };
+  if (msg.sentAt) return { error: "This reply was already sent." };
+  const text = reply || msg.draftReply || "";
+  if (text.length < 8) return { error: "Write a reply first." };
   const to = EMAIL_RE.test(msg.from) ? msg.from : "";
-  if (!to) return;
-  await deliverAndRecord(owned.company.id, owned.userId, {
-    to,
-    subject: `Re: your question about ${owned.company.name}`,
-    text: msg.draftReply,
+  if (!to) return { error: "The sender isn’t a valid email, so this can’t be sent. Copy the draft instead." };
+  try {
+    await deliverAndRecord(owned.company.id, owned.userId, {
+      to,
+      subject: `Re: your question about ${owned.company.name}`,
+      text,
+    });
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Could not send." };
+  }
+  await nightshift.mutateCompany(owned.company.id, (c) => {
+    const m = c.inbox.find((x) => x.id === messageId);
+    if (m) {
+      m.draftReply = text;
+      m.sentAt = new Date().toISOString();
+    }
   });
+  revalidatePath(`${HOME}/${owned.company.slug}`, "layout");
   revalidatePath(`${HOME}/${owned.company.slug}/workspace`);
+  return { ok: true };
 }
 
 export async function setCampaignStatus(fd: FormData) {
@@ -376,6 +408,8 @@ export async function saveConnections(_prev: FormState, fd: FormData): Promise<F
     }
   }
   const existing = await nightshift.getConnections(user.id);
+  const clearResend = str(fd, "clearResend") === "1";
+  const clearSmtp = str(fd, "clearSmtp") === "1";
   await nightshift.saveConnections(user.id, {
     smtpHost,
     smtpPort: smtpPort || "587",
@@ -383,11 +417,31 @@ export async function saveConnections(_prev: FormState, fd: FormData): Promise<F
     smtpFrom,
     socialWebhookUrl,
     adsWebhookUrl,
-    ...(resendApiKey ? { resendApiKey } : {}),
-    ...(smtpPass ? { smtpPass } : existing?.smtpPass ? { smtpPass: existing.smtpPass } : {}),
+    resendApiKey: clearResend ? "" : resendApiKey || existing?.resendApiKey || "",
+    smtpPass: clearSmtp ? "" : smtpPass || existing?.smtpPass || "",
   });
   revalidatePath(HOME, "layout");
   return { ok: true };
+}
+
+export async function sendTestEmail(_prev: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const owned = await ownedCompany(str(fd, "id"));
+  if (!owned) return { error: "Company not found." };
+  try {
+    const row = await deliverAndRecord(owned.company.id, user.id, {
+      to: user.email,
+      subject: `${owned.company.name}: test email from Nightshift`,
+      text: `This is a test from Nightshift for ${owned.company.name}.\n\nIf you received this, delivery is working. If you only see it in Workspace → Sent, connect Resend or SMTP in Settings.`,
+    });
+    revalidatePath(`${HOME}/${owned.company.slug}/workspace`);
+    return {
+      ok: true,
+      message: row.delivered ? "Test sent to your login email." : "Queued in Sent (outbox). Add Resend or SMTP to deliver to a real inbox.",
+    };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Could not send test email." };
+  }
 }
 
 export async function startCheckout(fd: FormData) {

@@ -11,7 +11,7 @@ interface State {
 
 const EVENING_HOUR = 18;
 /** Bump so HMR / restarts replace an older cron (hourly tick used to live here). */
-const SCHEDULER_VERSION = 4;
+const SCHEDULER_VERSION = 5;
 
 const g = globalThis as unknown as { __nightshiftScheduler?: State };
 
@@ -29,7 +29,7 @@ export function dueForCycle(c: Company, now = Date.now()): boolean {
 
 function dueForEveningSummary(c: Company): boolean {
   const { date, hour } = localClock(c.timezone);
-  return hour === EVENING_HOUR && c.lastSummaryDate !== date && Boolean(c.lastCycleAt);
+  return hour >= EVENING_HOUR && c.lastSummaryDate !== date && Boolean(c.lastCycleAt);
 }
 
 /** Minute tick: 24/7 and interval cadences, plus the one-shot nightly cycle and evening summary. */

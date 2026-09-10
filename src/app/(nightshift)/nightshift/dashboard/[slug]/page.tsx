@@ -48,7 +48,7 @@ export default async function CompanyOverview({
   const showTiers = sp.tier_plan !== undefined;
   const welcome = sp.welcome === "1";
   const leadsWaiting = company.leads.filter((l) => !l.contactedAt).length;
-  const repliesWaiting = company.inbox.filter((m) => m.draftReply).length;
+  const repliesWaiting = company.inbox.filter((m) => m.draftReply && !m.sentAt).length;
 
   return (
     <div className="grid gap-6">
@@ -139,15 +139,17 @@ export default async function CompanyOverview({
               <EveningSummaryButton companyId={company.id} disabled={runningAgents.has("ceo")} />
             </div>
             {evening ? (
-              <div className="mt-3 text-sm">
+              <div className="mt-3">
                 <p className="text-xs text-muted-foreground">{formatDate(evening.createdAt)}</p>
-                <p className="mt-1 line-clamp-4">{evening.content.replace(/^#.*$/m, "").replace(/[#*_]/g, "").trim()}</p>
-                <Link href={`${base}/documents/${evening.id}`} className="mt-2 inline-flex items-center gap-1 text-violet-700 underline-offset-4 hover:underline dark:text-violet-300">
-                  Read <ArrowRightIcon className="size-3.5" />
+                <div className="mt-2 line-clamp-8">
+                  <Markdown content={scrubCycleCopy(evening.content).replace(/^#\s.*\n?/, "")} />
+                </div>
+                <Link href={`${base}/documents/${evening.id}`} className="mt-2 inline-flex items-center gap-1 text-sm text-violet-700 underline-offset-4 hover:underline dark:text-violet-300">
+                  Read full summary <ArrowRightIcon className="size-3.5" />
                 </Link>
               </div>
             ) : (
-              <p className="mt-3 text-sm text-muted-foreground">Written at 18:00 every day, or on demand.</p>
+              <p className="mt-3 text-sm text-muted-foreground">Written from 18:00 in your timezone (backfills if that hour was missed), or on demand.</p>
             )}
           </section>
         </div>

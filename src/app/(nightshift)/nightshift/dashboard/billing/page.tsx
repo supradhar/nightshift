@@ -22,6 +22,8 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         ? "Plan activated on this server."
         : sp.need_stripe === "1"
           ? "Add STRIPE_SECRET_KEY to take card payments, or keep self-checkout for this machine."
+          : sp.canceled === "1"
+            ? "Checkout was canceled. Your current plan is unchanged."
           : null;
 
   return (
@@ -64,7 +66,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       <TierPicker user={user} current={credits.tier.key} />
 
       <p className="text-xs text-muted-foreground">
-        After checkout, Stripe notifies this server and your plan updates within a few seconds. Nightly cycles cost one credit per
+        After checkout, Stripe notifies this server and your plan updates within a few seconds. Each cycle costs one credit per
         company; a cycle that cannot be paid for is skipped and logged in Activity.
       </p>
     </div>

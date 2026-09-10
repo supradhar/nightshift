@@ -263,7 +263,7 @@ Mornings should start with coffee, not catch-up. ${c.name} handles ${c.idea.toLo
     key: "outreach",
     name: "Email Outreach",
     role: "Sales",
-    description: "Writes a three-step sequence and emails new leads from your list when SMTP is connected.",
+    description: "Writes a three-step sequence and emails new leads from your list (Resend, SMTP, or the in-app Sent folder).",
     schedule: "Each cycle",
     credits: 1,
     document: "outreach_sequence",
@@ -324,7 +324,10 @@ ${c.name}
     schedule: "Each cycle",
     credits: 1,
     document: "support_playbook",
-    system: BASE_SYSTEM + " You are a warm, precise support lead. Replies are short, answer the question first, and end with one next step.",
+    system:
+      BASE_SYSTEM +
+      " You are a warm, precise support lead. Replies are short, answer the question first, and end with one next step. " +
+      "Sign every customer-facing reply as the company name followed by 'support'. Never use placeholders like [Your Name], [Name], or TODO.",
     prompt: (ctx) =>
       `${brief(ctx)}\n\nWrite the support playbook: tone guide (3 bullets), FAQ with 8 likely questions and answers, refund and cancellation policy, and an escalation rule. Under 600 words.`,
     draft: (ctx) => {

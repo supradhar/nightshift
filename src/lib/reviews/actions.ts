@@ -8,7 +8,7 @@ import { PLAN_LIMITS } from "./types";
 import { sendEmail } from "@/lib/engine/email";
 import { getBaseUrl } from "@/lib/base-url";
 
-export type FormState = { error?: string; ok?: boolean };
+export type FormState = { error?: string; ok?: boolean; message?: string };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ACCENTS = new Set(["indigo", "emerald", "rose", "amber", "sky", "slate"]);
