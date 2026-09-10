@@ -373,6 +373,7 @@ async function writeReport(company: Company, kind: "morning_plan" | "evening_sum
 export function scrubCycleCopy(text: string): string {
   return text
     .replace(/^(#{1,3}\s*)what happened overnight\s*$/gim, "$1What happened")
+    .replace(/^(#{1,3}\s*)what the agents will do tonight\s*$/gim, "$1What the agents will do next")
     .replace(/^(#{1,3}\s*)overnight(?:\s+work|\s+update|\s+summary)?\s*$/gim, "$1What happened");
 }
 

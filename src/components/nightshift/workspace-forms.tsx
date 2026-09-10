@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { Loader2Icon, PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,8 +11,10 @@ import { addInboxMessage, addLeads, addLedgerEntry } from "@/lib/nightshift/acti
 
 function useResetOnOk(state: FormState) {
   const ref = useRef<HTMLFormElement>(null);
+  const prevOk = useRef(false);
   useEffect(() => {
-    if (state.ok) ref.current?.reset();
+    if (state.ok && !prevOk.current) ref.current?.reset();
+    prevOk.current = Boolean(state.ok);
   }, [state]);
   return ref;
 }
@@ -28,13 +30,25 @@ function ErrorLine({ state }: { state: FormState }) {
 
 export function LeadsForm({ companyId }: { companyId: string }) {
   const [state, action, pending] = useActionState(addLeads, {});
+  const [leads, setLeads] = useState("");
   const ref = useResetOnOk(state);
+  useEffect(() => {
+    if (state.ok) setLeads("");
+  }, [state.ok]);
   return (
     <form id="ns-leads-form" ref={ref} action={action} className="grid gap-3">
       <input type="hidden" name="id" value={companyId} />
       <div className="grid gap-1.5">
         <Label htmlFor="leads">Add leads (one per line: Name, email, Company)</Label>
-        <Textarea id="leads" name="leads" rows={4} required placeholder={"Dana Lee, dana@brightsmile.com, Bright Smile Dental\nsam@oakcafe.co"} />
+        <Textarea
+          id="leads"
+          name="leads"
+          rows={4}
+          required
+          value={leads}
+          onChange={(e) => setLeads(e.target.value)}
+          placeholder={"Dana Lee, dana@brightsmile.com, Bright Smile Dental\nsam@oakcafe.co"}
+        />
       </div>
       <ErrorLine state={state} />
       <Button type="submit" size="sm" disabled={pending} className="justify-self-start">
@@ -47,17 +61,34 @@ export function LeadsForm({ companyId }: { companyId: string }) {
 
 export function InboxForm({ companyId }: { companyId: string }) {
   const [state, action, pending] = useActionState(addInboxMessage, {});
+  const [from, setFrom] = useState("");
+  const [body, setBody] = useState("");
   const ref = useResetOnOk(state);
+  useEffect(() => {
+    if (state.ok) {
+      setFrom("");
+      setBody("");
+    }
+  }, [state.ok]);
   return (
     <form id="ns-inbox-form" ref={ref} action={action} className="grid gap-3">
       <input type="hidden" name="id" value={companyId} />
       <div className="grid gap-1.5">
         <Label htmlFor="from">From</Label>
-        <Input id="from" name="from" required maxLength={120} placeholder="jo@example.com" />
+        <Input id="from" name="from" required maxLength={120} placeholder="jo@example.com" value={from} onChange={(e) => setFrom(e.target.value)} />
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="body">Message</Label>
-        <Textarea id="body" name="body" rows={3} required maxLength={3000} placeholder="Hi, does this work with Shopify too? What does it cost?" />
+        <Textarea
+          id="body"
+          name="body"
+          rows={3}
+          required
+          maxLength={3000}
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          placeholder="Hi, does this work with Shopify too? What does it cost?"
+        />
       </div>
       <ErrorLine state={state} />
       <Button type="submit" size="sm" disabled={pending} className="justify-self-start">
