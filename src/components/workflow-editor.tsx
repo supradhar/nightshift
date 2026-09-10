@@ -28,6 +28,7 @@ import {
 import { SimpleSelect } from "@/components/simple-select";
 import { RunNowButton } from "@/components/workflow-actions";
 import { CRON_PRESETS, STEP_META } from "@/lib/format";
+import { copyText } from "@/lib/clipboard";
 import type { Run, Step, Trigger, Workflow, WorkflowInput } from "@/lib/engine/types";
 import type { WorkflowTemplate } from "@/lib/engine/templates";
 
@@ -178,9 +179,12 @@ export function WorkflowEditor({
 
   const copyWebhook = async () => {
     if (!webhookUrl) return;
-    await navigator.clipboard.writeText(webhookUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    if (await copyText(webhookUrl)) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } else {
+      toast.error("Could not access the clipboard — select the URL and copy it manually.");
+    }
   };
 
   return (
