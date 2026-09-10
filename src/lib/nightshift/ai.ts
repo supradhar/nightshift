@@ -15,12 +15,21 @@ export interface AiRequest {
 
 export function aiMode(): AiMode {
   if (process.env.ANTHROPIC_API_KEY) return "anthropic";
-  if (process.env.AI_API_KEY || process.env.OPENAI_API_KEY || process.env.AI_BASE_URL) return "openai";
+  if (process.env.AI_API_KEY || process.env.OPENAI_API_KEY || process.env.OPENROUTER_API_KEY || process.env.AI_BASE_URL) {
+    return "openai";
+  }
   return "draft";
+}
+
+function aiBase(): string {
+  if (process.env.AI_BASE_URL) return process.env.AI_BASE_URL.replace(/\/$/, "");
+  if (process.env.OPENROUTER_API_KEY && !process.env.AI_API_KEY) return "https://openrouter.ai/api/v1";
+  return "https://api.openai.com/v1";
 }
 
 export function aiModel(): string {
   if (process.env.AI_MODEL) return process.env.AI_MODEL;
+  if (aiBase().includes("openrouter.ai")) return "openai/gpt-4o-mini";
   return aiMode() === "anthropic" ? "claude-3-5-haiku-latest" : "gpt-4o-mini";
 }
 
@@ -29,7 +38,8 @@ export function aiLabel(): string {
   if (mode === "draft") return "Draft mode (no AI key)";
   const host = (() => {
     try {
-      return new URL(process.env.AI_BASE_URL ?? (mode === "anthropic" ? "https://api.anthropic.com" : "https://api.openai.com")).hostname;
+      const url = mode === "anthropic" ? (process.env.AI_BASE_URL ?? "https://api.anthropic.com") : aiBase();
+      return new URL(url).hostname;
     } catch {
       return mode;
     }
@@ -64,13 +74,20 @@ async function anthropic(req: AiRequest): Promise<string> {
 }
 
 async function openai(req: AiRequest): Promise<string> {
-  const base = (process.env.AI_BASE_URL ?? "https://api.openai.com/v1").replace(/\/$/, "");
-  const key = process.env.AI_API_KEY ?? process.env.OPENAI_API_KEY ?? "";
+  const base = aiBase();
+  const key = process.env.AI_API_KEY ?? process.env.OPENROUTER_API_KEY ?? process.env.OPENAI_API_KEY ?? "";
+  const openrouter = base.includes("openrouter.ai");
   const res = await fetch(`${base}/chat/completions`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
       ...(key ? { authorization: `Bearer ${key}` } : {}),
+      ...(openrouter
+        ? {
+            "HTTP-Referer": process.env.PUBLIC_URL ?? "http://127.0.0.1:4820",
+            "X-Title": "Nightshift",
+          }
+        : {}),
     },
     body: JSON.stringify({
       model: aiModel(),

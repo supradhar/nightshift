@@ -29,7 +29,7 @@ export default async function NightshiftDashboardLayout({ children }: { children
           <div className="ml-auto flex items-center gap-2">
             <Link href="/nightshift/dashboard/billing" className="hidden sm:block">
               <Badge variant="secondary">
-                {credits.unlimited ? "Owner · unlimited" : `${credits.tier.name} · ${credits.remaining} credit${credits.remaining === 1 ? "" : "s"} left`}
+                {credits.unlimited ? "Unlimited" : `${credits.tier.name} · ${credits.remaining} credit${credits.remaining === 1 ? "" : "s"} left`}
               </Badge>
             </Link>
             <span className="hidden max-w-48 truncate text-sm text-muted-foreground md:inline">{user.email}</span>

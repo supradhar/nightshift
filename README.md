@@ -14,7 +14,7 @@ One Next.js app, three products, built to run at zero cost by one person:
 4. Feed the agents real inputs in **Workspace**: paste leads (Outreach emails them when SMTP is connected), paste customer messages (Support drafts replies), log revenue and expenses (Finance reports on them).
 5. Every night at your chosen hour the whole team runs again and the morning plan is emailed to you. At 18:00 the CEO writes the evening summary. Run any agent, or the whole cycle, on demand.
 
-**Credits.** One credit = one nightly cycle or one on-demand agent run. Trial 10, Standard 20, Pro 50 (+ Ad Manager, 3 companies), Max 200, Max 2 500, Max 3 1,000; reset monthly. Put your own email in `NIGHTSHIFT_OWNER_EMAILS` and your account gets unlimited companies and credits, so running your own companies is free.
+**Credits.** One credit = one nightly cycle or one on-demand agent run. Trial 10, Standard 20, Pro 50 (+ Ad Manager, 3 companies), Max 200, Max 2 500, Max 3 1,000; reset monthly. Set `NIGHTSHIFT_UNLIMITED=true` to give every account unlimited companies and credits (the default on this machine so you can test freely). Put your own email in `NIGHTSHIFT_OWNER_EMAILS` to keep yours unlimited after you turn that flag off.
 
 **Models.** Set `AI_API_KEY` + `AI_BASE_URL` + `AI_MODEL` for any OpenAI-compatible API (Groq and Gemini have free tiers; OpenRouter has free models; Ollama runs locally with no key) or `ANTHROPIC_API_KEY`. With nothing set, agents run in draft mode and produce structured, editable drafts from the brief so the whole system can be used before spending anything.
 
@@ -65,7 +65,8 @@ Copy `.env.example` to `.env.local`. Everything is optional for local use.
 | `WEBHOOK_SECRET` | Protects automation webhook triggers. |
 | `FLOWFORGE_DATA_DIR` | Data directory (default `./data`). |
 | `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL` / `ANTHROPIC_API_KEY` | Model for Nightshift agents. Unset = draft mode. |
-| `NIGHTSHIFT_OWNER_EMAILS` | Accounts with unlimited Nightshift companies and credits. |
+| `NIGHTSHIFT_UNLIMITED` | `true` gives every account unlimited companies, credits and Ad Manager. |
+| `NIGHTSHIFT_OWNER_EMAILS` | Accounts that stay unlimited even when `NIGHTSHIFT_UNLIMITED` is off. |
 | `SOCIAL_WEBHOOK_URL` | Where drafted social posts are POSTed for publishing. |
 | `STRIPE_LINK_STANDARD` … `STRIPE_LINK_MAX3` | Payment Links for the Nightshift tiers (prices must match; the webhook maps amount → tier). |
 | `PRIMARY_PRODUCT` | `nightshift` serves the Nightshift landing page at `/`. |

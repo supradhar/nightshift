@@ -4,7 +4,7 @@ import { emailMode, sendEmail } from "@/lib/engine/email";
 import { AGENTS, AGENT_BY_KEY, type AgentContext } from "./agents";
 import { aiMode, generate } from "./ai";
 import { nightshift } from "./store";
-import { TIER_BY_KEY, isOwnerEmail } from "./tiers";
+import { TIER_BY_KEY, isUnlimitedAccount } from "./tiers";
 import type { AgentKey, AgentTask, Company, TaskTrigger } from "./types";
 
 const MAX_OUTREACH_PER_RUN = 5;
@@ -102,7 +102,7 @@ export async function creditState(userId: string) {
   const user = await reviews.getUser(userId);
   const sub = await nightshift.getSubscription(userId);
   const tier = TIER_BY_KEY[sub.tier];
-  const unlimited = Boolean(user && isOwnerEmail(user.email));
+  const unlimited = Boolean(user && isUnlimitedAccount(user.email));
   return {
     tier,
     unlimited,

@@ -82,6 +82,12 @@ export function tierFromAmountCents(amount: number | null | undefined): Tier | u
   return TIERS.find((t) => t.price > 0 && t.price * 100 === amount);
 }
 
+/** When true, every account has unlimited companies, credits, and the Ad Manager. */
+export function unlimitedForEveryone(): boolean {
+  const v = (process.env.NIGHTSHIFT_UNLIMITED ?? "").trim().toLowerCase();
+  return v === "1" || v === "true" || v === "yes";
+}
+
 /** Owner accounts listed in NIGHTSHIFT_OWNER_EMAILS get unlimited companies and credits. */
 export function isOwnerEmail(email: string): boolean {
   const list = (process.env.NIGHTSHIFT_OWNER_EMAILS ?? "")
@@ -89,4 +95,8 @@ export function isOwnerEmail(email: string): boolean {
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
   return list.includes(email.toLowerCase());
+}
+
+export function isUnlimitedAccount(email: string): boolean {
+  return unlimitedForEveryone() || isOwnerEmail(email);
 }

@@ -25,8 +25,8 @@ export default async function BillingPage() {
       <section className="grid gap-4 rounded-2xl border border-border bg-card p-6 md:grid-cols-3">
         <div>
           <p className="text-xs text-muted-foreground">Current plan</p>
-          <p className="mt-1 text-xl font-semibold">{credits.unlimited ? "Owner" : credits.tier.name}</p>
-          <p className="text-xs text-muted-foreground">{credits.unlimited ? "Unlimited, no charge" : credits.tier.price ? `$${credits.tier.price} per month` : "Free trial"}</p>
+          <p className="mt-1 text-xl font-semibold">{credits.unlimited ? "Unlimited" : credits.tier.name}</p>
+          <p className="text-xs text-muted-foreground">{credits.unlimited ? "No credit cap on this server" : credits.tier.price ? `$${credits.tier.price} per month` : "Free trial"}</p>
         </div>
         <div>
           <p className="text-xs text-muted-foreground">Credits this month</p>
