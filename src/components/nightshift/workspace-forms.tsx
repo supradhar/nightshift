@@ -39,9 +39,9 @@ export function LeadsForm({ companyId }: { companyId: string }) {
     <form id="ns-leads-form" ref={ref} action={action} className="grid gap-3">
       <input type="hidden" name="id" value={companyId} />
       <div className="grid gap-1.5">
-        <Label htmlFor="leads">Add leads (one per line: Name, email, Company)</Label>
+        <Label htmlFor="lead-lines">Add leads (one per line: Name, email, Company)</Label>
         <Textarea
-          id="leads"
+          id="lead-lines"
           name="leads"
           rows={4}
           required
