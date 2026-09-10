@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/reviews/auth";
 import type { FormState } from "@/lib/reviews/actions";
 import { nightshift } from "./store";
-import { creditState, runAgent, runCycle, runEveningSummary, RunError } from "./runner";
+import { creditState, runAgent, runCycle, runEveningSummary, RunError, scrubSupportReply } from "./runner";
 import { newId } from "./ids";
 import { AGENT_KEYS, CADENCE_GAP_MS, companyCadence, type AgentKey, type Company, type Lead, type RunCadence, type TierKey } from "./types";
 import { TIER_BY_KEY } from "./tiers";
@@ -353,7 +353,7 @@ export async function sendSupportReply(_prev: FormState, fd: FormData): Promise<
   const msg = fresh?.inbox.find((m) => m.id === messageId);
   if (!msg) return { error: "Message not found." };
   if (msg.sentAt) return { error: "This reply was already sent." };
-  const text = reply || msg.draftReply || "";
+  const text = scrubSupportReply(reply || msg.draftReply || "", owned.company.name);
   if (text.length < 8) return { error: "Write a reply first." };
   const to = EMAIL_RE.test(msg.from) ? msg.from : "";
   if (!to) return { error: "The sender isn’t a valid email, so this can’t be sent. Copy the draft instead." };

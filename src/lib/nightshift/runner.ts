@@ -110,14 +110,18 @@ function followUpDue(lead: { contactedAt?: string; lastEmailedAt?: string; seque
 
 /** Models invent "[Your Name]" even when told not to. */
 export function scrubSupportReply(text: string, companyName: string): string {
+  const sign = `${companyName} support`;
   let out = text
-    .replace(/\[Your Name\]/gi, `${companyName} support`)
-    .replace(/\[Name\]/gi, companyName)
+    .replace(/\[Your Name\]/gi, sign)
     .replace(/\[Your Company\]/gi, companyName)
+    .replace(/\[Company Name\]/gi, companyName)
+    .replace(/\[Name\]/gi, companyName)
+    .replace(/^[ \t]*Your Name[ \t]*$/gim, sign)
     .replace(/\bTODO\b/g, "")
+    .replace(/\n{3,}/g, "\n\n")
     .trim();
   if (!new RegExp(companyName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i").test(out.slice(-160))) {
-    out = `${out.replace(/\s+$/, "")}\n\nBest,\n${companyName} support`;
+    out = `${out.replace(/\s+$/, "")}\n\nBest,\n${sign}`;
   }
   return out;
 }
@@ -377,6 +381,11 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
           }
         });
       }
+      await nightshift.mutateCompany(companyId, (c) => {
+        for (const m of c.inbox) {
+          if (m.draftReply && !m.sentAt) m.draftReply = scrubSupportReply(m.draftReply, company.name);
+        }
+      });
       if (waiting.length) actions.push(`Drafted replies to ${waiting.length} inbox message${waiting.length === 1 ? "" : "s"}.`);
       summary = waiting.length
         ? `Updated the support playbook and drafted ${waiting.length} repl${waiting.length === 1 ? "y" : "ies"} for your review.`
