@@ -270,7 +270,18 @@ export const nightshift = {
         d.connections.push(row);
       }
       Object.assign(row, patch, { updatedAt: now() });
-      const clearable = ["resendApiKey", "smtpPass", "smtpHost", "smtpUser", "smtpFrom", "socialWebhookUrl", "adsWebhookUrl"] as const;
+      const clearable = [
+        "resendApiKey",
+        "smtpPass",
+        "smtpHost",
+        "smtpUser",
+        "smtpFrom",
+        "socialWebhookUrl",
+        "adsWebhookUrl",
+        "discordWebhookUrl",
+        "telegramBotToken",
+        "telegramChatId",
+      ] as const;
       for (const key of clearable) {
         if (patch[key] === "") delete row[key];
       }

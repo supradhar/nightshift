@@ -12,7 +12,7 @@ import { AGENT_KEYS, CADENCE_GAP_MS, companyCadence, type AgentKey, type Company
 import { TIER_BY_KEY } from "./tiers";
 import { createStripeCheckoutSession, selfCheckoutEnabled, stripeSecretConfigured, tierCheckoutUrl } from "./billing";
 import { extractBriefFiles } from "./brief-files";
-import { deliverAndRecord } from "./deliver";
+import { deliverAndRecord, connectionsFor, sendPublishTest, isDiscordWebhook } from "./deliver";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EMAIL_IN_TEXT = /[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+/;
@@ -403,11 +403,17 @@ export async function saveConnections(_prev: FormState, fd: FormData): Promise<F
   const smtpFrom = str(fd, "smtpFrom");
   const socialWebhookUrl = str(fd, "socialWebhookUrl");
   const adsWebhookUrl = str(fd, "adsWebhookUrl");
+  const discordWebhookUrl = str(fd, "discordWebhookUrl");
+  const telegramBotToken = str(fd, "telegramBotToken");
+  const telegramChatId = str(fd, "telegramChatId");
+  if (discordWebhookUrl && !isDiscordWebhook(discordWebhookUrl)) {
+    return { error: "Discord URL should look like https://discord.com/api/webhooks/..." };
+  }
   if (socialWebhookUrl) {
     try {
       new URL(socialWebhookUrl);
     } catch {
-      return { error: "Social webhook URL is not valid." };
+      return { error: "Optional webhook URL is not valid. Leave it blank — Discord and Telegram don't need it." };
     }
   }
   if (adsWebhookUrl) {
@@ -420,18 +426,32 @@ export async function saveConnections(_prev: FormState, fd: FormData): Promise<F
   const existing = await nightshift.getConnections(user.id);
   const clearResend = str(fd, "clearResend") === "1";
   const clearSmtp = str(fd, "clearSmtp") === "1";
+  const clearTelegram = str(fd, "clearTelegram") === "1";
   await nightshift.saveConnections(user.id, {
     smtpHost,
     smtpPort: smtpPort || "587",
     smtpUser,
     smtpFrom,
+    discordWebhookUrl,
+    telegramChatId,
     socialWebhookUrl,
     adsWebhookUrl,
     resendApiKey: clearResend ? "" : resendApiKey || existing?.resendApiKey || "",
     smtpPass: clearSmtp ? "" : smtpPass || existing?.smtpPass || "",
+    telegramBotToken: clearTelegram ? "" : telegramBotToken || existing?.telegramBotToken || "",
   });
   revalidatePath(HOME, "layout");
   return { ok: true };
+}
+
+export async function sendPublishTestNow(_prev: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const owned = await ownedCompany(str(fd, "id"));
+  if (!owned) return { error: "Company not found." };
+  const cfg = await connectionsFor(user.id);
+  const result = await sendPublishTest(cfg, owned.company.name);
+  if (!result.ok) return { error: result.error };
+  return { ok: true, message: `Test sent via ${result.via.join(", ")}.` };
 }
 
 export async function sendTestEmail(_prev: FormState, fd: FormData): Promise<FormState> {

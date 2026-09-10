@@ -6,6 +6,8 @@ import { formatDate, relativeTime } from "@/lib/format";
 import { InboxForm, LeadsForm, LedgerForm, SupportReplyForm } from "@/components/nightshift/workspace-forms";
 import { RunAgentButton } from "@/components/nightshift/run-controls";
 import { CopyButton } from "@/components/copy-button";
+import { SharePostButtons } from "@/components/nightshift/share-post";
+import { DownloadAdsCsv } from "@/components/nightshift/download-ads";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
@@ -198,7 +200,9 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="font-semibold">Published posts</h3>
-            <p className="text-xs text-muted-foreground">The Social Media agent publishes here on each cycle. Copy to X, LinkedIn or Instagram, or connect a webhook.</p>
+            <p className="text-xs text-muted-foreground">
+              Published here each cycle. Post on X in one click, or connect an Activepieces Catch Webhook in Settings (free Zapier replacement).
+            </p>
           </div>
           <RunAgentButton companyId={company.id} agent="social" label="Publish posts now" />
         </div>
@@ -210,7 +214,7 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
                 <Badge variant="secondary" className="uppercase">{p.platform}</Badge>
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-muted-foreground">{relativeTime(p.publishedAt)}</span>
-                  <CopyButton text={p.body} label="Copy post" />
+                  <SharePostButtons body={p.body} platform={p.platform} />
                 </div>
               </div>
               <p className="mt-2 whitespace-pre-wrap text-sm">{p.body}</p>
@@ -223,9 +227,12 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="font-semibold">Ad campaigns</h3>
-            <p className="text-xs text-muted-foreground">Ad Manager launches a $10/day test in this workspace. Pause or copy the creative into Meta/Google Ads.</p>
+            <p className="text-xs text-muted-foreground">Ad Manager writes copy and budget here. Download CSV for Google Ads — Nightshift does not spend money.</p>
           </div>
-          <RunAgentButton companyId={company.id} agent="ads" label="Launch campaigns now" />
+          <div className="flex flex-wrap gap-2">
+            <DownloadAdsCsv campaigns={company.campaigns ?? []} filename={`${company.slug}-ads.csv`} />
+            <RunAgentButton companyId={company.id} agent="ads" label="Launch campaigns now" />
+          </div>
         </div>
         <ul className="mt-4 grid gap-3">
           {!(company.campaigns ?? []).length && <li className="py-6 text-center text-sm text-muted-foreground">No campaigns yet. Run Ad Manager.</li>}

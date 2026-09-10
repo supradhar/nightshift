@@ -3,7 +3,7 @@ import { AGENTS, AGENT_BY_KEY, type AgentContext } from "./agents";
 import { aiMode, generate } from "./ai";
 import { nightshift } from "./store";
 import { TIER_BY_KEY, isUnlimitedAccount } from "./tiers";
-import { connectionsFor, deliverAndRecord, mailDeliveryMode, postWebhook } from "./deliver";
+import { connectionsFor, deliverAndRecord, mailDeliveryMode, publishAds, publishSocial } from "./deliver";
 import { newId } from "./ids";
 import { cadenceScheduleLabel, companyAutoRun, companyCadence, type AdCampaign, type AgentKey, type AgentTask, type Company, type SocialPlatform, type TaskTrigger } from "./types";
 
@@ -234,7 +234,8 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
         : codeBlocks(output).map((body, i) => ({ platform: platformFromHeading("", i), body }));
       summary = items.length ? `Published ${items.length} posts to the company social feed.` : undefined;
       const cfg = await connectionsFor(company.userId);
-      const hookOk = items.length ? await postWebhook(cfg.socialWebhookUrl, { company: company.name, slug: company.slug, posts: items.map((p) => p.body) }) : false;
+      const via = items.length ? await publishSocial(cfg, { company: company.name, slug: company.slug }, items) : [];
+      const hookOk = via.length > 0;
       if (items.length) {
         await nightshift.mutateCompany(companyId, (c) => {
           for (const item of items) {
@@ -250,9 +251,9 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
           c.posts = c.posts.slice(0, 200);
         });
         actions.push(
-          hookOk
-            ? `Published ${items.length} posts in Workspace and sent them to your webhook.`
-            : `Published ${items.length} posts in Workspace. Add a social webhook in Settings to push them to Buffer/Zapier.`,
+          via.length
+            ? `Published ${items.length} posts in Workspace and pushed them to ${via.join(", ")}.`
+            : `Published ${items.length} posts in Workspace. Add a free Discord webhook or Telegram bot in Settings to post automatically (Zapier Catch Hook is paid — skip it).`,
         );
       }
     }
@@ -348,15 +349,15 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
         launchedAt: ts,
       });
       const cfg = await connectionsFor(company.userId);
-      const hookOk = await postWebhook(cfg.adsWebhookUrl, { company: company.name, slug: company.slug, campaigns: created });
+      const via = await publishAds(cfg, { company: company.name, slug: company.slug }, created);
       await nightshift.mutateCompany(companyId, (c) => {
         c.campaigns = [...created, ...c.campaigns.filter((x) => x.status === "paused")].slice(0, 50);
       });
       summary = `Launched ${created.length} campaigns in the Ads workspace ($10/day test).`;
       actions.push(
-        hookOk
-          ? "Campaigns are live in Workspace and were sent to your ads webhook."
-          : "Campaigns are live in Workspace with copy, targeting and budget. Export or connect a webhook in Settings to push them into Meta/Google Ads.",
+        via.length
+          ? `Campaigns are live in Workspace and were sent to ${via.join(", ")}.`
+          : "Campaigns are live in Workspace. Download the CSV into Google Ads, or add Discord/Telegram in Settings. Nightshift does not spend ad budget.",
       );
     }
 

@@ -170,6 +170,11 @@ export interface AccountConnections {
   smtpUser?: string;
   smtpPass?: string;
   smtpFrom?: string;
+  /** Discord incoming webhook — free, no Zapier. */
+  discordWebhookUrl?: string;
+  telegramBotToken?: string;
+  telegramChatId?: string;
+  /** Optional generic JSON hook (Make.com / n8n). Zapier Catch Hook is paid; skip it. */
   socialWebhookUrl?: string;
   adsWebhookUrl?: string;
   updatedAt: string;
