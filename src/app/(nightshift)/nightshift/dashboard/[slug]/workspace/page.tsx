@@ -197,7 +197,7 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="font-semibold">Published posts</h3>
-            <p className="text-xs text-muted-foreground">The Social Media agent publishes here every night. Copy to X, LinkedIn or Instagram, or connect a webhook.</p>
+            <p className="text-xs text-muted-foreground">The Social Media agent publishes here on each cycle. Copy to X, LinkedIn or Instagram, or connect a webhook.</p>
           </div>
           <RunAgentButton companyId={company.id} agent="social" label="Publish posts now" />
         </div>

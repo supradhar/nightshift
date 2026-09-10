@@ -30,7 +30,7 @@ export const TIERS: Tier[] = [
     companies: 1,
     credits: 20,
     ads: false,
-    blurb: "One company, agents run every night.",
+    blurb: "One company, agents run around the clock.",
     linkEnv: "STRIPE_LINK_STANDARD",
   },
   {
