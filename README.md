@@ -2,19 +2,19 @@
 
 One Next.js app, three products, built to run at zero cost by one person:
 
-- **Nightshift** (`/nightshift`): "AI that runs your company while you sleep." Describe a company in one sentence; nine scheduled AI agents (CEO, market research, competitor research, social media, email outreach, customer support, ad manager, finance, engineer) run every night, leave documents behind, publish a landing page, email leads, draft support replies and write a morning plan and evening summary. Tiered credits ($20 / $50 / $200 / $500 / $1,000 per month) via Stripe; bring your own model key or run in draft mode.
+- **Nightshift** (`/nightshift`): "AI that runs your company while you sleep." Describe a company; nine AI agents (CEO, market research, competitor research, social media, email outreach, customer support, ad manager, finance, engineer) start immediately and keep running 24/7 by default (or hourly / every 4 hours / once a night). They leave documents behind, publish a landing page, email leads, draft support replies and write a morning plan and evening summary. Tiered credits ($20 / $50 / $200 / $500 / $1,000 per month) via Stripe; bring your own model key or run in draft mode.
 - **TapReview** (`/`): a smart review link and QR code for local businesses that turns happy customers into Google reviews and routes unhappy ones to a private inbox. Free for one location, Pro at $19/month.
 - **FlowForge** (`/admin`): the owner's private automation engine (cron/webhook workflows with email and HTTP steps), password-protected. It powers alert emails and is sellable as an automation-setup service.
 
 ## Nightshift in two minutes
 
 1. Sign up at `/signup?next=/nightshift/dashboard/new`, or log in and open `/nightshift`.
-2. Create a company: name, one-line idea, target customer, timezone, the hour the nightly cycle runs.
-3. The onboarding cycle starts immediately: mission, market research, competitor landscape, social content, outreach sequence, support playbook, finance report, landing page (live at `/nightshift/site/<slug>`), then your first morning plan. The dashboard refreshes as agents finish.
+2. Create a company: name, idea, target customer, timezone. Auto-run 24/7 is on by default (hourly, every 4 hours, or once a night are optional).
+3. The first cycle starts immediately: mission, market research, competitor landscape, social content, outreach sequence, support playbook, finance report, landing page (live at `/nightshift/site/<slug>`), then your first morning plan. The dashboard refreshes as agents finish.
 4. Feed the agents real inputs in **Workspace**: paste leads (Outreach emails them when SMTP is connected), paste customer messages (Support drafts replies), log revenue and expenses (Finance reports on them).
-5. Every night at your chosen hour the whole team runs again and the morning plan is emailed to you. At 18:00 the CEO writes the evening summary. Run any agent, or the whole cycle, on demand.
+5. Auto 24/7 starts the next cycle about 15 minutes after the last one finishes (while the server is up). At 18:00 the CEO writes the evening summary. Run any agent, or the whole cycle, on demand. Turn auto-run off in Settings if you only want the button.
 
-**Credits.** One credit = one nightly cycle or one on-demand agent run. Trial 10, Standard 20, Pro 50 (+ Ad Manager, 3 companies), Max 200, Max 2 500, Max 3 1,000; reset monthly. Set `NIGHTSHIFT_UNLIMITED=true` to give every account unlimited companies and credits (the default on this machine so you can test freely). Put your own email in `NIGHTSHIFT_OWNER_EMAILS` to keep yours unlimited after you turn that flag off.
+**Credits.** One credit = one full cycle or one on-demand agent run. Trial 10, Standard 20, Pro 50 (+ Ad Manager, 3 companies), Max 200, Max 2 500, Max 3 1,000; reset monthly. Set `NIGHTSHIFT_UNLIMITED=true` to give every account unlimited companies and credits (the default on this machine so you can test freely). Put your own email in `NIGHTSHIFT_OWNER_EMAILS` to keep yours unlimited after you turn that flag off.
 
 **Models.** Set `AI_API_KEY` + `AI_BASE_URL` + `AI_MODEL` for any OpenAI-compatible API (Groq and Gemini have free tiers; OpenRouter has free models; Ollama runs locally with no key) or `ANTHROPIC_API_KEY`. With nothing set, agents run in draft mode and produce structured, editable drafts from the brief so the whole system can be used before spending anything.
 

@@ -27,8 +27,8 @@ export default async function AgentsPage({ params }: { params: Promise<{ slug: s
       <div>
         <h2 className="text-lg font-semibold">Agents</h2>
         <p className="text-sm text-muted-foreground">
-          The nightly cycle runs every enabled agent in this order, then the CEO writes the morning plan. Running one agent on demand
-          costs one credit.
+          The cycle runs every enabled agent in this order, then the CEO writes the morning plan. Auto 24/7 is on by default.
+          Running one agent on demand costs one credit.
         </p>
       </div>
       <ul className="grid gap-3">

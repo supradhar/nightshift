@@ -5,7 +5,7 @@ import { nightshift } from "./store";
 import { TIER_BY_KEY, isUnlimitedAccount } from "./tiers";
 import { connectionsFor, deliverAndRecord, mailDeliveryMode, postWebhook } from "./deliver";
 import { newId } from "./ids";
-import type { AdCampaign, AgentKey, AgentTask, Company, SocialPlatform, TaskTrigger } from "./types";
+import { cadenceScheduleLabel, companyAutoRun, companyCadence, type AdCampaign, type AgentKey, type AgentTask, type Company, type SocialPlatform, type TaskTrigger } from "./types";
 
 const MAX_OUTREACH_PER_RUN = 5;
 const MAX_SUPPORT_PER_RUN = 5;
@@ -150,7 +150,7 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
   const task = await nightshift.startTask({
     companyId,
     agent: agentKey,
-    title: `${agent.name}: ${agent.document === "website_spec" ? "update landing page" : "nightly work"}`,
+    title: `${agent.name}: ${agent.document === "website_spec" ? "update landing page" : "cycle work"}`,
     trigger: opts.trigger,
     credits: opts.charge ? 1 : 0,
   });
@@ -386,17 +386,17 @@ function draftReport(
   if (kind === "morning_plan") {
     return `# Morning plan for ${company.name}
 
-## What happened overnight
-${done.length ? `${done.length} agent task${done.length === 1 ? "" : "s"} finished.` : "The agents have not run yet; start a cycle from the dashboard."} ${failed.length ? `${failed.length} failed and will retry tonight.` : ""}
+## What happened
+${done.length ? `${done.length} agent task${done.length === 1 ? "" : "s"} finished.` : "The agents have not run yet; start a cycle from the dashboard."} ${failed.length ? `${failed.length} failed and will retry on the next cycle.` : ""}
 ${lines.join("\n")}
 
 ## Top 3 things only you can do today
 1. Read the mission document and correct anything the agents got wrong about the customer or the offer (15 min).
-2. ${extra.leadsLeft ? `Review the ${extra.leadsLeft} uncontacted leads and add five more to the list (20 min).` : "Add ten leads to the Workspace so outreach can start tonight (20 min)."}
+2. ${extra.leadsLeft ? `Review the ${extra.leadsLeft} uncontacted leads and add five more to the list (20 min).` : "Add ten leads to the Workspace so outreach can start on the next cycle (20 min)."}
 3. ${extra.inboxWaiting ? `Approve and send the ${extra.inboxWaiting} drafted support repl${extra.inboxWaiting === 1 ? "y" : "ies"} (10 min).` : "Post today's first social draft and reply to every comment (15 min)."}
 
-## What the agents will do tonight
-- Refresh research and competitor notes, write tomorrow's posts and outreach, update the finance report and the landing page.
+## What the agents will do next
+- Refresh research and competitor notes, write the next posts and outreach, update the finance report and the landing page.
 
 ## One question to answer
 Who is the single most likely first paying customer, by name, and what would make them say yes this week?`;
@@ -414,11 +414,20 @@ ${lines.length ? lines.join("\n") : "- No agent activity today."}
 ## Blocked
 ${failed.length ? failed.map((t) => `- ${AGENT_BY_KEY[t.agent].name}: ${t.error}`).join("\n") : "- Nothing blocked."}
 
-## Tonight
-- The nightly cycle starts at ${String(company.runHour).padStart(2, "0")}:00 ${company.timezone}.`;
+## Next run
+- ${nextCycleLine(company)}`;
 }
 
-/** The nightly cycle: every enabled agent, then the morning plan. Costs one credit. */
+function nextCycleLine(company: Company): string {
+  if (!companyAutoRun(company)) return "Auto-run is off. Start a cycle from the dashboard when you want the team to work.";
+  const cadence = companyCadence(company);
+  if (cadence === "nightly") return `The next cycle starts at ${String(company.runHour).padStart(2, "0")}:00 ${company.timezone}.`;
+  if (cadence === "hourly") return "The next cycle starts within the hour.";
+  if (cadence === "every4h") return "The next cycle starts within four hours.";
+  return `24/7 auto is on (${cadenceScheduleLabel(company)}). The next cycle starts about 15 minutes after this one finishes.`;
+}
+
+/** Full agent cycle: every enabled agent, then the morning plan. Costs one credit. */
 export async function runCycle(companyId: string, trigger: TaskTrigger): Promise<{ ran: number; error?: string }> {
   const company = await nightshift.getCompany(companyId);
   if (!company) return { ran: 0, error: "Company not found." };
@@ -428,7 +437,7 @@ export async function runCycle(companyId: string, trigger: TaskTrigger): Promise
     await charge(company, 1);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Could not start.";
-    await nightshift.startTask({ companyId, agent: "ceo", title: "Nightly cycle", trigger, credits: 0 }).then((t) =>
+    await nightshift.startTask({ companyId, agent: "ceo", title: "Agent cycle", trigger, credits: 0 }).then((t) =>
       nightshift.finishTask(t.id, { status: "skipped", error: message }),
     );
     return { ran: 0, error: message };

@@ -13,7 +13,7 @@ export function TierPicker({ current, compact }: { user: User; current: TierKey;
     <section className={`rounded-2xl border border-border bg-card p-5 ${compact ? "" : "md:p-6"}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-semibold">Choose a plan</h2>
-        <p className="text-xs text-muted-foreground">One credit = one nightly cycle or one on-demand agent run. Credits reset monthly.</p>
+        <p className="text-xs text-muted-foreground">One credit = one full cycle or one on-demand agent run. Credits reset monthly.</p>
       </div>
       {!stripe && self && (
         <p className="mt-3 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">

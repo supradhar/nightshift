@@ -6,7 +6,7 @@ import { creditState } from "@/lib/nightshift/runner";
 import { AGENTS } from "@/lib/nightshift/agents";
 import { aiLabel, aiMode } from "@/lib/nightshift/ai";
 import { emailMode } from "@/lib/engine/email";
-import { DOCUMENT_LABELS, WEBSITE_LABELS, type DocumentKind } from "@/lib/nightshift/types";
+import { DOCUMENT_LABELS, WEBSITE_LABELS, cadenceScheduleLabel, type DocumentKind } from "@/lib/nightshift/types";
 import { formatDate, relativeTime } from "@/lib/format";
 import { Markdown } from "@/components/nightshift/markdown";
 import { TaskFeed } from "@/components/nightshift/task-feed";
@@ -72,7 +72,7 @@ export default async function CompanyOverview({
           icon={GlobeIcon}
           label="Website"
           value={WEBSITE_LABELS[company.websiteStatus]}
-          hint={company.websiteUpdatedAt ? `Updated ${relativeTime(company.websiteUpdatedAt)}` : company.externalUrl ? "Your existing site" : "Engineer builds it tonight"}
+          hint={company.websiteUpdatedAt ? `Updated ${relativeTime(company.websiteUpdatedAt)}` : company.externalUrl ? "Your existing site" : "Engineer builds it on the first cycle"}
           href={company.websiteHtml ? `/nightshift/site/${company.slug}` : company.externalUrl}
           external
         />
@@ -103,7 +103,7 @@ export default async function CompanyOverview({
               <Markdown content={morning.content.replace(/^#\s.*\n?/, "")} />
             ) : (
               <p className="text-sm text-muted-foreground">
-                {running ? "The agents are working. The CEO writes the plan when they finish." : "Run a nightly cycle to get your first plan."}
+                {running ? "The agents are working. The CEO writes the plan when they finish." : "The first cycle starts as soon as you create the company. You can also run one now."}
               </p>
             )}
           </div>
@@ -114,7 +114,7 @@ export default async function CompanyOverview({
             <h2 className="font-semibold">Status</h2>
             <dl className="mt-3 grid gap-2 text-sm">
               <Row k="Stage" v={company.status.charAt(0).toUpperCase() + company.status.slice(1)} />
-              <Row k="Nightly cycle" v={`${String(company.runHour).padStart(2, "0")}:00 ${company.timezone}`} />
+              <Row k="Schedule" v={cadenceScheduleLabel(company)} />
               <Row k="Last cycle" v={relativeTime(company.lastCycleAt)} />
               <Row k="Model" v={aiLabel()} />
               <Row k="Email" v={emailMode() === "smtp" ? "Connected" : "Not connected"} />
@@ -217,7 +217,7 @@ export default async function CompanyOverview({
               Everything <ArrowRightIcon data-icon="inline-end" />
             </Button>
           </div>
-          <TaskFeed tasks={tasks} emptyText="No activity yet. Run the nightly cycle to get started." />
+          <TaskFeed tasks={tasks} emptyText="No activity yet. The first cycle starts as soon as you create the company." />
         </section>
       </div>
     </div>

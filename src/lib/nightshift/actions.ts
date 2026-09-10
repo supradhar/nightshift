@@ -8,7 +8,7 @@ import type { FormState } from "@/lib/reviews/actions";
 import { nightshift } from "./store";
 import { creditState, runAgent, runCycle, runEveningSummary, RunError } from "./runner";
 import { newId } from "./ids";
-import { AGENT_KEYS, type AgentKey, type Company, type Lead, type TierKey } from "./types";
+import { AGENT_KEYS, CADENCE_GAP_MS, companyCadence, type AgentKey, type Company, type Lead, type RunCadence, type TierKey } from "./types";
 import { TIER_BY_KEY } from "./tiers";
 import { createStripeCheckoutSession, selfCheckoutEnabled, stripeSecretConfigured, tierCheckoutUrl } from "./billing";
 import { extractBriefFiles } from "./brief-files";
@@ -44,6 +44,11 @@ async function ownedCompany(id: string): Promise<{ company: Company; userId: str
   return { company, userId: user.id };
 }
 
+function parseCadence(raw: string): RunCadence {
+  if (raw === "hourly" || raw === "every4h" || raw === "nightly" || raw === "always") return raw;
+  return "always";
+}
+
 function companyFields(fd: FormData) {
   const name = str(fd, "name").slice(0, 120);
   const idea = str(fd, "idea");
@@ -51,6 +56,8 @@ function companyFields(fd: FormData) {
   const targetCustomer = str(fd, "targetCustomer");
   const timezone = str(fd, "timezone") || "UTC";
   const runHour = Math.min(23, Math.max(0, Number.parseInt(str(fd, "runHour") || "2", 10) || 0));
+  const runCadence = parseCadence(str(fd, "runCadence"));
+  const autoRun = str(fd, "autoRun") !== "off";
   let externalUrl = str(fd, "externalUrl");
   if (externalUrl && !/^https?:\/\//i.test(externalUrl)) externalUrl = `https://${externalUrl}`;
 
@@ -64,7 +71,16 @@ function companyFields(fd: FormData) {
       return { error: "Website URL is not valid." } as const;
     }
   }
-  return { value: { name, idea, description, targetCustomer, timezone, runHour, externalUrl: externalUrl || undefined } } as const;
+  return { value: { name, idea, description, targetCustomer, timezone, runHour, runCadence, autoRun, externalUrl: externalUrl || undefined } } as const;
+}
+
+function shouldKickCycle(prev: Company, next: { autoRun: boolean; runCadence: RunCadence }): boolean {
+  if (!next.autoRun || next.runCadence === "nightly") return false;
+  const switchedOn = prev.autoRun === false || companyCadence(prev) === "nightly" || companyCadence(prev) !== next.runCadence;
+  if (switchedOn) return true;
+  const last = prev.lastCycleAt ? Date.parse(prev.lastCycleAt) : 0;
+  const gap = CADENCE_GAP_MS[next.runCadence];
+  return Date.now() - (Number.isFinite(last) ? last : 0) >= gap;
 }
 
 export async function createCompany(_prev: FormState, fd: FormData): Promise<FormState> {
@@ -110,6 +126,11 @@ export async function updateCompany(_prev: FormState, fd: FormData): Promise<For
   if (briefs.files.length) {
     await nightshift.mutateCompany(owned.company.id, (c) => {
       c.briefFiles.push(...briefs.files);
+    });
+  }
+  if (shouldKickCycle(owned.company, parsed.value) && !(await nightshift.hasRunningTask(owned.company.id))) {
+    after(async () => {
+      await runCycle(owned.company.id, "schedule").catch((err) => console.error("[nightshift] cadence kick failed:", err));
     });
   }
   revalidatePath(`${HOME}/${owned.company.slug}`, "layout");

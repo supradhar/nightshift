@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: { absolute: "Nightshift: AI that runs your company while you sleep" },
-  description: "Describe a company. Nine AI agents research, market, sell, support and build it every night, and hand you a plan each morning.",
+  description: "Describe a company. Nine AI agents start immediately, keep running 24/7, and hand you a plan each morning.",
 };
 
 export default async function NightshiftLanding() {
@@ -45,13 +45,14 @@ export default async function NightshiftLanding() {
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-xs font-medium text-muted-foreground">
             <MoonStarIcon className="size-3 text-violet-600" />
-            Nine agents. One nightly cycle. Zero standing meetings.
+            Nine agents. Auto 24/7. Starts the moment you save.
           </span>
           <h1 className="mt-5 text-4xl font-bold tracking-tight sm:text-5xl">AI that runs your company while you sleep.</h1>
           <p className="mt-5 max-w-xl text-lg text-muted-foreground">
-            Describe the company in one sentence. Every night a CEO agent sets priorities and a team of specialists does the
-            research, writes the posts and outreach, answers support, keeps the books and ships the website. You wake up to a
-            morning plan with the three things only you can do.
+            Describe the company. Agents start immediately: a CEO sets priorities and specialists do the research, write the
+            posts and outreach, answer support, keep the books and ship the website. Auto-run keeps going around the clock
+            (or hourly, every four hours, or once a night — you choose). You still get a morning plan with the three things
+            only you can do.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <Button size="lg" render={<Link href={start} />}>
@@ -76,8 +77,8 @@ export default async function NightshiftLanding() {
           />
           <Step
             n="2"
-            title="The agents work every night"
-            body="At the hour you choose, the whole team runs: research refreshes, posts and outreach get written (and sent, when connected), support replies are drafted, the books are updated."
+            title="The agents keep working"
+            body="Auto 24/7 is on by default: the team starts as soon as you save, then runs again about every 15 minutes. Switch to hourly, every four hours, or a single night slot if you want."
           />
           <Step
             n="3"
@@ -153,7 +154,7 @@ export default async function NightshiftLanding() {
       <section id="pricing" className="mx-auto w-full max-w-6xl px-4 py-16 md:px-6">
         <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Pricing</h2>
         <p className="mt-2 text-muted-foreground">
-          One credit runs a full nightly cycle or one agent on demand. Credits reset every month.
+          One credit runs a full cycle or one agent on demand. Credits reset every month.
         </p>
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {TIERS.map((t) => (
@@ -215,7 +216,7 @@ function DashboardMock() {
       <div className="flex items-center justify-between rounded-xl bg-muted/50 px-4 py-3">
         <div>
           <p className="text-sm font-semibold">Ledgerly</p>
-          <p className="text-xs text-muted-foreground">Bookkeeping for Etsy sellers, reconciled nightly</p>
+          <p className="text-xs text-muted-foreground">Bookkeeping for Etsy sellers · 24/7 auto</p>
         </div>
         <span className="rounded-full bg-emerald-600/10 px-2.5 py-1 text-xs font-medium text-emerald-700">Shipping</span>
       </div>

@@ -4,8 +4,7 @@ import { ArrowRightIcon, GlobeIcon, MoonStarIcon, PlusIcon } from "lucide-react"
 import { requireNightshiftUser } from "@/lib/nightshift/page-helpers";
 import { nightshift } from "@/lib/nightshift/store";
 import { creditState } from "@/lib/nightshift/runner";
-import { STATUS_LABELS, WEBSITE_LABELS } from "@/lib/nightshift/types";
-import { relativeTime } from "@/lib/format";
+import { cadenceScheduleLabel, STATUS_LABELS, WEBSITE_LABELS } from "@/lib/nightshift/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
@@ -59,7 +58,7 @@ export default async function CompaniesPage() {
                 </div>
                 <div className="flex items-center gap-2 text-muted-foreground">
                   <MoonStarIcon className="size-4" />
-                  <span>Last cycle {relativeTime(c.lastCycleAt)}</span>
+                  <span>{cadenceScheduleLabel(c)}</span>
                 </div>
               </dl>
               <div className="mt-4 flex items-center gap-1 text-sm font-medium text-violet-700 group-hover:underline dark:text-violet-300">

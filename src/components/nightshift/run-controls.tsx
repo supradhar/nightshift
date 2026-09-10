@@ -20,13 +20,13 @@ function useRunFeedback(state: RunState, startedMessage: string) {
 
 export function RunCycleButton({ companyId, disabled, size = "default" }: { companyId: string; disabled?: boolean; size?: "sm" | "default" | "lg" }) {
   const [state, action, pending] = useActionState(runCycleNow, {});
-  useRunFeedback(state, "Nightly cycle started. Agents report in as they finish.");
+  useRunFeedback(state, "Cycle started. Agents report in as they finish.");
   return (
     <form action={action}>
       <input type="hidden" name="id" value={companyId} />
       <Button type="submit" size={size} disabled={pending || disabled}>
         {pending ? <Loader2Icon data-icon="inline-start" className="animate-spin" /> : <MoonStarIcon data-icon="inline-start" />}
-        {disabled ? "Cycle running" : "Run nightly cycle now"}
+        {disabled ? "Cycle running" : "Run cycle now"}
       </Button>
     </form>
   );

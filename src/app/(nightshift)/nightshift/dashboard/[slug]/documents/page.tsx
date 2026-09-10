@@ -27,7 +27,7 @@ export default async function DocumentsPage({ params }: { params: Promise<{ slug
       {!docs.length && (
         <div className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
           <FileTextIcon className="mx-auto size-6" />
-          <p className="mt-2">No documents yet. Run the nightly cycle from the top of the page.</p>
+          <p className="mt-2">No documents yet. The first cycle starts as soon as you create the company.</p>
         </div>
       )}
       <div className="grid gap-4 md:grid-cols-2">

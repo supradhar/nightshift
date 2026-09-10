@@ -1,14 +1,14 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { CheckIcon, Loader2Icon, Trash2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { FormState } from "@/lib/reviews/actions";
-import { deleteBriefFile } from "@/lib/nightshift/actions";
-import type { Company } from "@/lib/nightshift/types";
+import { deleteBriefFile } from "@/lib/nightshift/brief-actions";
+import { CADENCE_HELP, CADENCE_LABELS, RUN_CADENCES, type Company, type RunCadence } from "@/lib/nightshift/types";
 
 const BRIEF_ACCEPT =
   ".txt,.md,.markdown,.csv,.json,.html,.htm,.rtf,.pdf,.docx,.doc,.xml,.log,.tsv,.yaml,.yml";
@@ -44,6 +44,8 @@ export function CompanyForm({
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const tzRef = useRef<HTMLInputElement>(null);
+  const [cadence, setCadence] = useState<RunCadence>(company?.runCadence ?? "always");
+  const [autoRun, setAutoRun] = useState(company?.autoRun !== false);
 
   // Prefill the browser's timezone for new companies (uncontrolled input, so no re-render needed).
   useEffect(() => {
@@ -115,35 +117,78 @@ export function CompanyForm({
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="grid gap-1.5 sm:col-span-2">
+      <fieldset className="grid gap-3 rounded-xl border border-border p-4">
+        <legend className="px-1 text-sm font-medium">When the team runs</legend>
+        <input type="hidden" name="autoRun" value={autoRun ? "on" : "off"} />
+        <label className="flex items-start gap-3 text-sm">
+          <input
+            type="checkbox"
+            checked={autoRun}
+            onChange={(e) => setAutoRun(e.target.checked)}
+            className="mt-1 size-4 accent-primary"
+          />
+          <span>
+            <span className="font-medium">Auto-run</span>
+            <span className="mt-0.5 block text-xs text-muted-foreground">
+              Starts immediately on save. Turn off to run only when you press the cycle button.
+            </span>
+          </span>
+        </label>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {RUN_CADENCES.map((key) => (
+            <label
+              key={key}
+              className={`flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-sm ${cadence === key ? "border-primary bg-muted/40" : "border-border"}`}
+            >
+              <input
+                type="radio"
+                name="runCadence"
+                value={key}
+                checked={cadence === key}
+                onChange={() => setCadence(key)}
+                className="mt-1"
+              />
+              <span>
+                <span className="font-medium">{CADENCE_LABELS[key]}</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">{CADENCE_HELP[key]}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <div className={`grid gap-4 ${cadence === "nightly" ? "sm:grid-cols-3" : ""}`}>
+        <div className={`grid gap-1.5 ${cadence === "nightly" ? "sm:col-span-2" : ""}`}>
           <Label htmlFor="timezone">Timezone</Label>
           <Input id="timezone" name="timezone" list="nightshift-timezones" ref={tzRef} defaultValue={company?.timezone ?? "UTC"} required />
           <datalist id="nightshift-timezones">
             {TIMEZONES.map((z) => <option key={z} value={z} />)}
           </datalist>
         </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="runHour">Nightly run starts at</Label>
-          <select
-            id="runHour"
-            name="runHour"
-            defaultValue={company?.runHour ?? 2}
-            className="h-9 rounded-lg border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            {Array.from({ length: 24 }, (_, h) => (
-              <option key={h} value={h}>
-                {String(h).padStart(2, "0")}:00
-              </option>
-            ))}
-          </select>
-        </div>
+        {cadence === "nightly" && (
+          <div className="grid gap-1.5">
+            <Label htmlFor="runHour">Nightly run starts at</Label>
+            <select
+              id="runHour"
+              name="runHour"
+              defaultValue={company?.runHour ?? 2}
+              className="h-9 rounded-lg border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              {Array.from({ length: 24 }, (_, h) => (
+                <option key={h} value={h}>
+                  {String(h).padStart(2, "0")}:00
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        {cadence !== "nightly" && <input type="hidden" name="runHour" value={company?.runHour ?? 2} />}
       </div>
 
       <div className="grid gap-1.5">
         <Label htmlFor="externalUrl">Existing website (optional)</Label>
         <Input id="externalUrl" name="externalUrl" defaultValue={company?.externalUrl ?? ""} placeholder="https://" inputMode="url" />
-        <p className="text-xs text-muted-foreground">Leave empty and the Engineer builds one for you tonight.</p>
+        <p className="text-xs text-muted-foreground">Leave empty and the Engineer builds one on the first cycle.</p>
       </div>
 
       {state.error && (

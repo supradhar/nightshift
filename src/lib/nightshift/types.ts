@@ -26,6 +26,53 @@ export type TierKey = "free" | "standard" | "pro" | "max" | "max2" | "max3";
 export type CompanyStatus = "planning" | "building" | "shipping" | "live";
 export type WebsiteStatus = "not_started" | "under_construction" | "live";
 
+/** How often the scheduler starts a full agent cycle. Default is 24/7. */
+export type RunCadence = "always" | "hourly" | "every4h" | "nightly";
+
+export const RUN_CADENCES: RunCadence[] = ["always", "hourly", "every4h", "nightly"];
+
+export const CADENCE_GAP_MS: Record<Exclude<RunCadence, "nightly">, number> = {
+  always: 15 * 60_000,
+  hourly: 60 * 60_000,
+  every4h: 4 * 60 * 60_000,
+};
+
+export const CADENCE_LABELS: Record<RunCadence, string> = {
+  always: "24/7",
+  hourly: "Every hour",
+  every4h: "Every 4 hours",
+  nightly: "Once a night",
+};
+
+export const CADENCE_HELP: Record<RunCadence, string> = {
+  always: "Starts as soon as you save, then again about 15 minutes after each cycle finishes. Each cycle uses one credit.",
+  hourly: "Starts as soon as you save, then once an hour.",
+  every4h: "Starts as soon as you save, then every four hours.",
+  nightly: "One full cycle at the hour you pick, in your timezone.",
+};
+
+export function companyCadence(c: { runCadence?: RunCadence }): RunCadence {
+  return c.runCadence ?? "always";
+}
+
+export function companyAutoRun(c: { autoRun?: boolean }): boolean {
+  return c.autoRun !== false;
+}
+
+export function cadenceScheduleLabel(c: {
+  autoRun?: boolean;
+  runCadence?: RunCadence;
+  runHour: number;
+  timezone: string;
+}): string {
+  if (!companyAutoRun(c)) return "Manual only";
+  const cadence = companyCadence(c);
+  if (cadence === "nightly") return `Nightly at ${String(c.runHour).padStart(2, "0")}:00 ${c.timezone}`;
+  if (cadence === "hourly") return `Hourly · ${c.timezone}`;
+  if (cadence === "every4h") return `Every 4 hours · ${c.timezone}`;
+  return "24/7 auto";
+}
+
 export interface Lead {
   id: string;
   name: string;
@@ -134,10 +181,14 @@ export interface Company {
   externalUrl?: string;
   agents: Record<AgentKey, { enabled: boolean; lastRunAt?: string }>;
   timezone: string;
-  /** Local hour (0–23) the nightly cycle starts. */
+  /** Local hour (0–23) used when cadence is nightly. */
   runHour: number;
+  /** How often the scheduler starts a new cycle. Default: always (24/7). */
+  runCadence: RunCadence;
+  /** When false, only manual / onboarding runs. Default: true. */
+  autoRun: boolean;
   lastCycleAt?: string;
-  /** Local date (YYYY-MM-DD) of the last nightly cycle, so it runs once per day. */
+  /** Local date (YYYY-MM-DD) of the last finished cycle. */
   lastCycleDate?: string;
   lastSummaryDate?: string;
   leads: Lead[];

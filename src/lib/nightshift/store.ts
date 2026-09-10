@@ -43,10 +43,15 @@ function hydrateCompany(c: Company): Company {
   c.posts ??= [];
   c.campaigns ??= [];
   c.briefFiles ??= [];
+  c.runCadence ??= "always";
+  c.autoRun ??= true;
   return c;
 }
 
-export type NewCompany = Pick<Company, "userId" | "name" | "idea" | "description" | "targetCustomer" | "timezone" | "runHour" | "externalUrl">;
+export type NewCompany = Pick<
+  Company,
+  "userId" | "name" | "idea" | "description" | "targetCustomer" | "timezone" | "runHour" | "runCadence" | "autoRun" | "externalUrl"
+>;
 
 export const nightshift = {
   // ---- companies ----
@@ -81,6 +86,8 @@ export const nightshift = {
         status: "planning",
         websiteStatus: input.externalUrl ? "live" : "not_started",
         agents: defaultAgents(),
+        runCadence: input.runCadence ?? "always",
+        autoRun: input.autoRun !== false,
         leads: [],
         inbox: [],
         ledger: [],
