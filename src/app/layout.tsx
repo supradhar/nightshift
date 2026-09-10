@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import { AppShell } from "@/components/app-shell";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -17,11 +16,11 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "FlowForge",
-    template: "%s · FlowForge",
+    default: "TapReview — turn happy customers into Google reviews",
+    template: "%s · TapReview",
   },
   description:
-    "A self-hosted automation engine you can run for free and sell as a service.",
+    "A smart review link and QR code for local businesses. Customers tap, rate, and land on your Google review page. Private feedback comes to you.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -31,9 +30,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-background text-foreground">
-        <TooltipProvider>
-          <AppShell>{children}</AppShell>
-        </TooltipProvider>
+        <TooltipProvider>{children}</TooltipProvider>
         <Toaster position="bottom-right" />
       </body>
     </html>

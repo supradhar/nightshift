@@ -11,6 +11,9 @@ import {
 import { store } from "@/lib/engine/store";
 import { engineStatus } from "@/lib/engine/scheduler";
 import { templates } from "@/lib/engine/templates";
+import { reviews } from "@/lib/reviews/store";
+import { paymentsConfigured } from "@/lib/reviews/billing";
+import { PRO_PRICE } from "@/lib/reviews/types";
 import { describeTrigger, relativeTime } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -21,11 +24,13 @@ import { RunList } from "@/components/run-list";
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const [stats, workflows, runs] = await Promise.all([
+  const [stats, workflows, runs, product] = await Promise.all([
     store.stats(),
     store.listWorkflows(),
     store.listRuns({ limit: 8 }),
+    reviews.overview(),
   ]);
+  const mrr = product.pro * Number(PRO_PRICE.replace(/[^0-9.]/g, ""));
   const status = engineStatus();
   const nextJob = status.scheduledJobs
     .filter((j) => j.nextRun)
@@ -35,9 +40,9 @@ export default async function DashboardPage() {
     <div className="space-y-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Owner dashboard</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Your automation engine. Build workflows once, sell them to clients on a monthly retainer.
+            TapReview business numbers plus your private automation engine.
           </p>
         </div>
         <div className="flex gap-2">
@@ -51,6 +56,24 @@ export default async function DashboardPage() {
           </Button>
         </div>
       </div>
+
+      <Card className="border-amber-400/40 bg-amber-400/5">
+        <CardHeader>
+          <CardTitle>TapReview — your product</CardTitle>
+          <CardDescription>
+            {paymentsConfigured()
+              ? "Stripe checkout is connected. Every Pro upgrade lands here automatically."
+              : "Stripe checkout is not connected yet: add STRIPE_PAYMENT_LINK and STRIPE_WEBHOOK_SECRET to take payments (README → Taking payments)."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <Metric label="Sign-ups" value={product.users} />
+          <Metric label="Pro customers" value={product.pro} />
+          <Metric label="MRR" value={`$${mrr}`} />
+          <Metric label="Locations" value={product.locations} />
+          <Metric label="Ratings → Google" value={`${product.ratings} → ${product.googleClicks}`} />
+        </CardContent>
+      </Card>
 
       {status.emailMode === "mock" ? (
         <Alert>
@@ -186,6 +209,15 @@ function Stat({ label, value, hint }: { label: string; value: string | number; h
         <div className="mt-1 text-xs text-muted-foreground">{hint}</div>
       </CardContent>
     </Card>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: string | number }) {
+  return (
+    <div>
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="mt-1 text-xl font-semibold tabular-nums">{value}</div>
+    </div>
   );
 }
 

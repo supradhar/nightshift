@@ -5,7 +5,9 @@ import { usePathname } from "next/navigation";
 import {
   ActivityIcon,
   BadgeDollarSignIcon,
+  ExternalLinkIcon,
   LayoutDashboardIcon,
+  LockOpenIcon,
   PlusIcon,
   WorkflowIcon,
   ZapIcon,
@@ -14,13 +16,19 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
 const nav = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboardIcon, exact: true },
+  { href: "/admin", label: "Dashboard", icon: LayoutDashboardIcon, exact: true },
   { href: "/workflows", label: "Workflows", icon: WorkflowIcon },
   { href: "/runs", label: "Runs", icon: ActivityIcon },
   { href: "/monetize", label: "Monetize", icon: BadgeDollarSignIcon },
 ];
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({
+  children,
+  unprotected = false,
+}: {
+  children: React.ReactNode;
+  unprotected?: boolean;
+}) {
   const pathname = usePathname();
 
   const isActive = (href: string, exact?: boolean) =>
@@ -33,7 +41,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
             <ZapIcon className="size-4" />
           </span>
-          <span className="font-semibold tracking-tight">FlowForge</span>
+          <div className="leading-tight">
+            <div className="font-semibold tracking-tight">FlowForge</div>
+            <div className="text-[10px] text-muted-foreground uppercase tracking-wide">Owner admin</div>
+          </div>
         </div>
         <nav className="flex flex-1 flex-col gap-1 p-3">
           {nav.map((item) => (
@@ -49,6 +60,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {item.label}
             </Link>
           ))}
+          <Link
+            href="/"
+            className="mt-2 flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <ExternalLinkIcon className="size-4" />
+            TapReview product
+          </Link>
         </nav>
         <div className="border-t border-border p-3">
           <Button className="w-full" render={<Link href="/workflows/new" />}>
@@ -59,7 +77,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <header className="flex h-14 items-center justify-between border-b border-border px-4 md:hidden">
-        <Link href="/" className="flex items-center gap-2 font-semibold">
+        <Link href="/admin" className="flex items-center gap-2 font-semibold">
           <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
             <ZapIcon className="size-4" />
           </span>
@@ -72,6 +90,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </header>
 
       <main className="flex-1 pb-20 md:pb-0">
+        {unprotected && (
+          <div className="flex items-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-800 dark:text-amber-300 md:px-8">
+            <LockOpenIcon className="size-3.5" />
+            Admin area is open. Set <code className="rounded bg-background/60 px-1">ADMIN_PASSWORD</code> in
+            .env.local before deploying so customers cannot reach it.
+          </div>
+        )}
         <div className="mx-auto w-full max-w-6xl px-4 py-6 md:px-8 md:py-8">{children}</div>
       </main>
 
