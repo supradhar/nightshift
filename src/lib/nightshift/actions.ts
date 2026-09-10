@@ -6,8 +6,12 @@ import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/reviews/auth";
 import type { FormState } from "@/lib/reviews/actions";
 import { nightshift } from "./store";
-import { creditState, newId, runAgent, runCycle, runEveningSummary, RunError } from "./runner";
-import { AGENT_KEYS, type AgentKey, type Company, type Lead } from "./types";
+import { creditState, runAgent, runCycle, runEveningSummary, RunError } from "./runner";
+import { newId } from "./ids";
+import { AGENT_KEYS, type AgentKey, type Company, type Lead, type TierKey } from "./types";
+import { TIER_BY_KEY } from "./tiers";
+import { createStripeCheckoutSession, selfCheckoutEnabled, stripeSecretConfigured, tierCheckoutUrl } from "./billing";
+import { deliverAndRecord } from "./deliver";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const HOME = "/nightshift/dashboard";
@@ -255,4 +259,96 @@ export async function deleteLedgerEntry(fd: FormData) {
     c.ledger = c.ledger.filter((e) => e.id !== entryId);
   });
   revalidatePath(`${HOME}/${owned.company.slug}/workspace`);
+}
+
+export async function sendSupportReply(fd: FormData) {
+  const owned = await ownedCompany(str(fd, "id"));
+  if (!owned) return;
+  const messageId = str(fd, "messageId");
+  const msg = owned.company.inbox.find((m) => m.id === messageId);
+  if (!msg?.draftReply) return;
+  const to = EMAIL_RE.test(msg.from) ? msg.from : "";
+  if (!to) return;
+  await deliverAndRecord(owned.company.id, owned.userId, {
+    to,
+    subject: `Re: your question about ${owned.company.name}`,
+    text: msg.draftReply,
+  });
+  revalidatePath(`${HOME}/${owned.company.slug}/workspace`);
+}
+
+export async function setCampaignStatus(fd: FormData) {
+  const owned = await ownedCompany(str(fd, "id"));
+  if (!owned) return;
+  const campaignId = str(fd, "campaignId");
+  const status = str(fd, "status") === "paused" ? "paused" : str(fd, "status") === "live" ? "live" : "draft";
+  await nightshift.mutateCompany(owned.company.id, (c) => {
+    const row = c.campaigns.find((x) => x.id === campaignId);
+    if (row) {
+      row.status = status;
+      if (status === "live") row.launchedAt = new Date().toISOString();
+    }
+  });
+  revalidatePath(`${HOME}/${owned.company.slug}/workspace`);
+}
+
+export async function saveConnections(_prev: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const resendApiKey = str(fd, "resendApiKey");
+  const smtpHost = str(fd, "smtpHost");
+  const smtpPort = str(fd, "smtpPort").slice(0, 6);
+  const smtpUser = str(fd, "smtpUser");
+  const smtpPass = str(fd, "smtpPass");
+  const smtpFrom = str(fd, "smtpFrom");
+  const socialWebhookUrl = str(fd, "socialWebhookUrl");
+  const adsWebhookUrl = str(fd, "adsWebhookUrl");
+  if (socialWebhookUrl) {
+    try {
+      new URL(socialWebhookUrl);
+    } catch {
+      return { error: "Social webhook URL is not valid." };
+    }
+  }
+  if (adsWebhookUrl) {
+    try {
+      new URL(adsWebhookUrl);
+    } catch {
+      return { error: "Ads webhook URL is not valid." };
+    }
+  }
+  const existing = await nightshift.getConnections(user.id);
+  await nightshift.saveConnections(user.id, {
+    smtpHost,
+    smtpPort: smtpPort || "587",
+    smtpUser,
+    smtpFrom,
+    socialWebhookUrl,
+    adsWebhookUrl,
+    ...(resendApiKey ? { resendApiKey } : {}),
+    ...(smtpPass ? { smtpPass } : existing?.smtpPass ? { smtpPass: existing.smtpPass } : {}),
+  });
+  revalidatePath(HOME, "layout");
+  return { ok: true };
+}
+
+export async function startCheckout(fd: FormData) {
+  const user = await requireUser();
+  const key = str(fd, "tier") as TierKey;
+  const tier = TIER_BY_KEY[key];
+  if (!tier || !tier.price) redirect("/nightshift/dashboard/billing");
+
+  const link = tierCheckoutUrl(tier, user);
+  if (link) redirect(link);
+
+  if (stripeSecretConfigured()) {
+    const url = await createStripeCheckoutSession(user, tier);
+    redirect(url);
+  }
+
+  if (selfCheckoutEnabled()) {
+    await nightshift.setTier(user.id, tier.key);
+    redirect("/nightshift/dashboard/billing?activated=1");
+  }
+
+  redirect("/nightshift/dashboard/billing?need_stripe=1");
 }

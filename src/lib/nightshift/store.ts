@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createJsonDb } from "@/lib/json-db";
 import { slugify } from "@/lib/reviews/store";
-import { AGENT_KEYS, type AgentKey, type AgentTask, type Company, type CompanyDocument, type DocumentKind, type Subscription, type TierKey } from "./types";
+import { AGENT_KEYS, type AccountConnections, type AgentKey, type AgentTask, type Company, type CompanyDocument, type DocumentKind, type Subscription, type TierKey } from "./types";
 import { TIER_BY_KEY } from "./tiers";
 
 interface Shape {
@@ -9,6 +9,7 @@ interface Shape {
   documents: CompanyDocument[];
   tasks: AgentTask[];
   subscriptions: Subscription[];
+  connections: AccountConnections[];
 }
 
 const db = createJsonDb<Shape>("nightshift.json", () => ({
@@ -16,6 +17,7 @@ const db = createJsonDb<Shape>("nightshift.json", () => ({
   documents: [],
   tasks: [],
   subscriptions: [],
+  connections: [],
 }));
 
 const MAX_TASKS_PER_COMPANY = 400;
@@ -30,7 +32,17 @@ function monthStart(d = new Date()) {
 }
 
 function defaultAgents(): Company["agents"] {
-  return Object.fromEntries(AGENT_KEYS.map((k) => [k, { enabled: k !== "ads" }])) as Company["agents"];
+  return Object.fromEntries(AGENT_KEYS.map((k) => [k, { enabled: true }])) as Company["agents"];
+}
+
+function hydrateCompany(c: Company): Company {
+  c.leads ??= [];
+  c.inbox ??= [];
+  c.ledger ??= [];
+  c.sent ??= [];
+  c.posts ??= [];
+  c.campaigns ??= [];
+  return c;
 }
 
 export type NewCompany = Pick<Company, "userId" | "name" | "idea" | "description" | "targetCustomer" | "timezone" | "runHour" | "externalUrl">;
@@ -39,19 +51,21 @@ export const nightshift = {
   // ---- companies ----
   async listCompanies(userId: string) {
     const d = await db.read();
-    return d.companies.filter((c) => c.userId === userId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    return d.companies.filter((c) => c.userId === userId).map(hydrateCompany).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   },
   async allCompanies() {
     const d = await db.read();
-    return d.companies;
+    return d.companies.map(hydrateCompany);
   },
   async getCompany(id: string) {
     const d = await db.read();
-    return d.companies.find((c) => c.id === id);
+    const c = d.companies.find((x) => x.id === id);
+    return c ? hydrateCompany(c) : undefined;
   },
   async getCompanyBySlug(slug: string) {
     const d = await db.read();
-    return d.companies.find((c) => c.slug === slug);
+    const c = d.companies.find((x) => x.slug === slug);
+    return c ? hydrateCompany(c) : undefined;
   },
   async createCompany(input: NewCompany): Promise<Company> {
     return db.update((d) => {
@@ -69,6 +83,9 @@ export const nightshift = {
         leads: [],
         inbox: [],
         ledger: [],
+        sent: [],
+        posts: [],
+        campaigns: [],
         createdAt: ts,
         updatedAt: ts,
       };
@@ -87,6 +104,7 @@ export const nightshift = {
     return db.update((d) => {
       const c = d.companies.find((x) => x.id === id);
       if (c) {
+        hydrateCompany(c);
         fn(c);
         c.updatedAt = now();
       }
@@ -222,6 +240,22 @@ export const nightshift = {
   },
   creditsIncluded(tier: TierKey) {
     return TIER_BY_KEY[tier].credits;
+  },
+
+  async getConnections(userId: string) {
+    const d = await db.read();
+    return d.connections.find((x) => x.userId === userId);
+  },
+  async saveConnections(userId: string, patch: Partial<Omit<AccountConnections, "userId" | "updatedAt">>) {
+    return db.update((d) => {
+      let row = d.connections.find((x) => x.userId === userId);
+      if (!row) {
+        row = { userId, updatedAt: now() };
+        d.connections.push(row);
+      }
+      Object.assign(row, patch, { updatedAt: now() });
+      return row;
+    });
   },
 
   async overview() {

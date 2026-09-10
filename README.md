@@ -18,9 +18,11 @@ One Next.js app, three products, built to run at zero cost by one person:
 
 **Models.** Set `AI_API_KEY` + `AI_BASE_URL` + `AI_MODEL` for any OpenAI-compatible API (Groq and Gemini have free tiers; OpenRouter has free models; Ollama runs locally with no key) or `ANTHROPIC_API_KEY`. With nothing set, agents run in draft mode and produce structured, editable drafts from the brief so the whole system can be used before spending anything.
 
-**Side effects.** Engineer publishes a self-contained HTML landing page (scripts stripped, served with a strict CSP). Outreach sends email 1 of the sequence to up to 5 new leads per run through your SMTP. Social POSTs drafted posts to `SOCIAL_WEBHOOK_URL` if set. Everything else is written to documents for you to act on.
+**Side effects.** Engineer publishes a landing page. Outreach emails up to 5 new leads per run (Resend, SMTP, or the in-app Sent folder). Social publishes to Workspace and optionally a webhook. Ad Manager launches campaigns in Workspace (pause/copy/export; optional ads webhook). Morning plans go to Sent and to email when delivery is connected.
 
 Set `PRIMARY_PRODUCT=nightshift` to serve the Nightshift landing page at `/`.
+
+To take card payments, set `STRIPE_SECRET_KEY` (Checkout Sessions) or Payment Links. Until then, plans can be activated on the server with `NIGHTSHIFT_SELF_CHECKOUT`.
 
 ## What customers get
 
@@ -67,8 +69,12 @@ Copy `.env.example` to `.env.local`. Everything is optional for local use.
 | `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL` / `ANTHROPIC_API_KEY` | Model for Nightshift agents. Unset = draft mode. |
 | `NIGHTSHIFT_UNLIMITED` | `true` gives every account unlimited companies, credits and Ad Manager. |
 | `NIGHTSHIFT_OWNER_EMAILS` | Accounts that stay unlimited even when `NIGHTSHIFT_UNLIMITED` is off. |
-| `SOCIAL_WEBHOOK_URL` | Where drafted social posts are POSTed for publishing. |
-| `STRIPE_LINK_STANDARD` … `STRIPE_LINK_MAX3` | Payment Links for the Nightshift tiers (prices must match; the webhook maps amount → tier). |
+| `NIGHTSHIFT_SELF_CHECKOUT` | Instant plan activation when Stripe is not set (default on while unlimited). |
+| `STRIPE_SECRET_KEY` | Creates real Stripe Checkout sessions for Nightshift tiers. |
+| `RESEND_API_KEY` | Delivers outreach and morning plans through Resend. |
+| `SOCIAL_WEBHOOK_URL` | Extra push of published posts (Zapier/Make/Buffer). Posts always land in Workspace. |
+| `ADS_WEBHOOK_URL` | Optional push of launched campaigns. |
+| `STRIPE_LINK_STANDARD` … `STRIPE_LINK_MAX3` | Optional Payment Links instead of Checkout Sessions. |
 | `PRIMARY_PRODUCT` | `nightshift` serves the Nightshift landing page at `/`. |
 
 ## Taking payments (10 minutes, free)

@@ -3,6 +3,7 @@ import { verifyStripeSignature } from "@/lib/reviews/billing";
 import { error, json } from "@/lib/api";
 import { nightshift } from "@/lib/nightshift/store";
 import { tierFromAmountCents } from "@/lib/nightshift/tiers";
+import { tierKeyFromStripe } from "@/lib/nightshift/billing";
 
 interface StripeEvent {
   type: string;
@@ -16,6 +17,7 @@ interface StripeEvent {
       customer_email?: string | null;
       customer_details?: { email?: string | null } | null;
       amount_total?: number | null;
+      metadata?: { tier?: string } | null;
     };
   };
 }
@@ -45,10 +47,9 @@ export async function POST(req: Request) {
         console.warn("[tapreview] checkout completed for unknown user", { ref: obj.client_reference_id, email });
         break;
       }
-      // Nightshift tiers are identified by their price; anything else is the TapReview Pro link.
-      const tier = tierFromAmountCents(obj.amount_total);
-      if (tier) {
-        await nightshift.setTier(user.id, tier.key, {
+      const tierKey = tierKeyFromStripe(obj) ?? tierFromAmountCents(obj.amount_total)?.key;
+      if (tierKey && tierKey !== "free") {
+        await nightshift.setTier(user.id, tierKey, {
           stripeCustomerId: obj.customer ?? undefined,
           stripeSubscriptionId: obj.subscription ?? undefined,
         });

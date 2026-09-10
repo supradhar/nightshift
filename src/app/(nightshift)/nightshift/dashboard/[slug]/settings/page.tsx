@@ -1,16 +1,19 @@
-import { emailMode } from "@/lib/engine/email";
 import { loadOwnedCompany } from "@/lib/nightshift/page-helpers";
 import { deleteCompany, updateCompany } from "@/lib/nightshift/actions";
 import { aiLabel, aiMode } from "@/lib/nightshift/ai";
+import { nightshift } from "@/lib/nightshift/store";
+import { publicConnections } from "@/lib/nightshift/deliver";
 import { CompanyForm } from "@/components/nightshift/company-form";
+import { ConnectionsForm } from "@/components/nightshift/connections-form";
 import { Button } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { company } = await loadOwnedCompany(slug);
-  const social = Boolean(process.env.SOCIAL_WEBHOOK_URL);
+  const { user, company } = await loadOwnedCompany(slug);
+  const saved = await nightshift.getConnections(user.id);
+  const pub = publicConnections(saved);
 
   return (
     <div className="grid gap-6 lg:grid-cols-3">
@@ -22,12 +25,12 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
 
       <div className="grid gap-6">
         <section className="rounded-2xl border border-border bg-card p-6">
-          <h2 className="font-semibold">Connections</h2>
-          <p className="text-sm text-muted-foreground">Set on the server as environment variables. Apply to every company.</p>
+          <h2 className="font-semibold">Status</h2>
           <dl className="mt-4 grid gap-3 text-sm">
-            <Conn ok={aiMode() !== "draft"} label="AI model" value={aiLabel()} hint="AI_API_KEY (+ AI_BASE_URL, AI_MODEL) or ANTHROPIC_API_KEY. Free keys: Groq, Gemini, OpenRouter." />
-            <Conn ok={emailMode() === "smtp"} label="Email sending" value={emailMode() === "smtp" ? "SMTP connected" : "Not connected"} hint="SMTP_HOST, SMTP_USER, SMTP_PASS. Needed for outreach and the morning plan email." />
-            <Conn ok={social} label="Social publishing" value={social ? "Webhook set" : "Not connected"} hint="SOCIAL_WEBHOOK_URL receives {company, posts[]} as JSON; point it at Zapier, Make, Buffer or your own script." />
+            <Conn ok={aiMode() !== "draft"} label="AI model" value={aiLabel()} hint="OpenRouter is connected on this server." />
+            <Conn ok={pub.resend || pub.smtp} label="Email" value={pub.resend ? "Resend" : pub.smtp ? "SMTP" : "Outbox only"} hint="Outreach still queues in Sent without a key." />
+            <Conn ok={pub.social} label="Social webhook" value={pub.social ? "Connected" : "Workspace only"} hint="Posts publish in Workspace either way." />
+            <Conn ok={pub.ads} label="Ads webhook" value={pub.ads ? "Connected" : "Workspace only"} hint="Campaigns launch in Workspace either way." />
           </dl>
         </section>
 
@@ -42,6 +45,14 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
           </form>
         </section>
       </div>
+
+      <section className="rounded-2xl border border-border bg-card p-6 lg:col-span-3">
+        <h2 className="font-semibold">Connections</h2>
+        <p className="mb-5 text-sm text-muted-foreground">
+          Optional. The product works without these; connecting them delivers email to real inboxes and pushes posts/ads to your tools.
+        </p>
+        <ConnectionsForm initial={pub} />
+      </section>
     </div>
   );
 }

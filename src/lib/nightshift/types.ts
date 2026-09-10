@@ -54,6 +54,58 @@ export interface LedgerEntry {
   amount: number;
 }
 
+export type MailMode = "resend" | "smtp" | "outbox";
+
+export interface SentEmail {
+  id: string;
+  to: string;
+  subject: string;
+  body: string;
+  mode: MailMode;
+  delivered: boolean;
+  sentAt: string;
+}
+
+export type SocialPlatform = "x" | "linkedin" | "instagram" | "other";
+
+export interface SocialPost {
+  id: string;
+  platform: SocialPlatform;
+  body: string;
+  status: "draft" | "published";
+  publishedAt: string;
+  webhookOk?: boolean;
+}
+
+export type AdChannel = "meta" | "google";
+export type CampaignStatus = "draft" | "live" | "paused";
+
+export interface AdCampaign {
+  id: string;
+  name: string;
+  channel: AdChannel;
+  status: CampaignStatus;
+  dailyBudget: number;
+  headline: string;
+  primaryText: string;
+  targeting: string;
+  createdAt: string;
+  launchedAt?: string;
+}
+
+export interface AccountConnections {
+  userId: string;
+  resendApiKey?: string;
+  smtpHost?: string;
+  smtpPort?: string;
+  smtpUser?: string;
+  smtpPass?: string;
+  smtpFrom?: string;
+  socialWebhookUrl?: string;
+  adsWebhookUrl?: string;
+  updatedAt: string;
+}
+
 export interface Company {
   id: string;
   userId: string;
@@ -81,6 +133,9 @@ export interface Company {
   leads: Lead[];
   inbox: InboxMessage[];
   ledger: LedgerEntry[];
+  sent: SentEmail[];
+  posts: SocialPost[];
+  campaigns: AdCampaign[];
   createdAt: string;
   updatedAt: string;
 }

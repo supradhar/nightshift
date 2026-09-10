@@ -1,11 +1,12 @@
 import { Trash2Icon } from "lucide-react";
-import { emailMode } from "@/lib/engine/email";
 import { loadOwnedCompany } from "@/lib/nightshift/page-helpers";
-import { deleteInboxMessage, deleteLead, deleteLedgerEntry } from "@/lib/nightshift/actions";
+import { deleteInboxMessage, deleteLead, deleteLedgerEntry, sendSupportReply, setCampaignStatus } from "@/lib/nightshift/actions";
+import { connectionsFor, mailDeliveryMode } from "@/lib/nightshift/deliver";
 import { formatDate, relativeTime } from "@/lib/format";
 import { InboxForm, LeadsForm, LedgerForm } from "@/components/nightshift/workspace-forms";
 import { RunAgentButton } from "@/components/nightshift/run-controls";
 import { CopyButton } from "@/components/copy-button";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +17,8 @@ function money(n: number) {
 
 export default async function WorkspacePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { company } = await loadOwnedCompany(slug);
+  const { user, company } = await loadOwnedCompany(slug);
+  const mail = mailDeliveryMode(await connectionsFor(user.id));
   const revenue = company.ledger.filter((e) => e.kind === "revenue").reduce((s, e) => s + e.amount, 0);
   const expenses = company.ledger.filter((e) => e.kind === "expense").reduce((s, e) => s + e.amount, 0);
   const waitingLeads = company.leads.filter((l) => !l.contactedAt).length;
@@ -35,10 +37,8 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
           <div>
             <h3 className="font-semibold">Leads</h3>
             <p className="text-xs text-muted-foreground">
-              {company.leads.length} total · {waitingLeads} waiting.{" "}
-              {emailMode() === "smtp"
-                ? "Email Outreach sends email 1 to up to 5 new leads per run."
-                : "Connect SMTP on the server to let Email Outreach send automatically; until then, copy the drafted emails."}
+              {company.leads.length} total · {waitingLeads} waiting. Outreach emails up to 5 new leads per run
+              {mail === "outbox" ? " into Sent (connect Resend/SMTP to deliver to inboxes)." : ` via ${mail}.`}
             </p>
           </div>
           <RunAgentButton companyId={company.id} agent="outreach" label="Run outreach now" />
@@ -104,7 +104,18 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
                   <div className="mt-3 rounded-lg bg-muted/60 p-3">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-xs font-medium text-muted-foreground">Drafted reply</p>
-                      <CopyButton text={m.draftReply} label="Copy reply" />
+                      <div className="flex items-center gap-1">
+                        <CopyButton text={m.draftReply} label="Copy reply" />
+                        {/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.from) && (
+                          <form action={sendSupportReply}>
+                            <input type="hidden" name="id" value={company.id} />
+                            <input type="hidden" name="messageId" value={m.id} />
+                            <Button type="submit" size="sm" variant="outline">
+                              Send
+                            </Button>
+                          </form>
+                        )}
+                      </div>
                     </div>
                     <p className="mt-2 whitespace-pre-wrap text-sm">{m.draftReply}</p>
                   </div>
@@ -149,6 +160,96 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
                   <Trash2Icon />
                 </Button>
               </form>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section id="sent" className="rounded-2xl border border-border bg-card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-semibold">Sent email</h3>
+            <p className="text-xs text-muted-foreground">
+              {mail === "outbox"
+                ? "Queued here. Connect Resend or SMTP in Settings to deliver to real inboxes."
+                : `Delivered via ${mail}.`}
+            </p>
+          </div>
+          <RunAgentButton companyId={company.id} agent="outreach" label="Run outreach now" />
+        </div>
+        <ul className="mt-4 max-h-80 divide-y divide-border overflow-y-auto text-sm">
+          {!(company.sent ?? []).length && <li className="py-6 text-center text-muted-foreground">Nothing sent yet.</li>}
+          {(company.sent ?? []).map((m) => (
+            <li key={m.id} className="py-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">{m.to}</span>
+                <Badge variant={m.delivered ? "default" : "secondary"}>{m.delivered ? m.mode : "outbox"}</Badge>
+                <span className="ml-auto text-xs text-muted-foreground">{relativeTime(m.sentAt)}</span>
+              </div>
+              <p className="mt-0.5 text-xs text-muted-foreground">{m.subject}</p>
+              <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-muted-foreground">{m.body}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section id="social" className="rounded-2xl border border-border bg-card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-semibold">Published posts</h3>
+            <p className="text-xs text-muted-foreground">The Social Media agent publishes here every night. Copy to X, LinkedIn or Instagram, or connect a webhook.</p>
+          </div>
+          <RunAgentButton companyId={company.id} agent="social" label="Publish posts now" />
+        </div>
+        <ul className="mt-4 grid gap-3">
+          {!(company.posts ?? []).length && <li className="py-6 text-center text-sm text-muted-foreground">No posts yet. Run Social Media.</li>}
+          {(company.posts ?? []).map((p) => (
+            <li key={p.id} className="rounded-xl border border-border p-3">
+              <div className="flex items-center justify-between gap-2">
+                <Badge variant="secondary" className="uppercase">{p.platform}</Badge>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground">{relativeTime(p.publishedAt)}</span>
+                  <CopyButton text={p.body} label="Copy post" />
+                </div>
+              </div>
+              <p className="mt-2 whitespace-pre-wrap text-sm">{p.body}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section id="ads" className="rounded-2xl border border-border bg-card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-semibold">Ad campaigns</h3>
+            <p className="text-xs text-muted-foreground">Ad Manager launches a $10/day test in this workspace. Pause or copy the creative into Meta/Google Ads.</p>
+          </div>
+          <RunAgentButton companyId={company.id} agent="ads" label="Launch campaigns now" />
+        </div>
+        <ul className="mt-4 grid gap-3">
+          {!(company.campaigns ?? []).length && <li className="py-6 text-center text-sm text-muted-foreground">No campaigns yet. Run Ad Manager.</li>}
+          {(company.campaigns ?? []).map((c) => (
+            <li key={c.id} className="rounded-xl border border-border p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <h4 className="font-medium">{c.name}</h4>
+                <Badge variant="secondary" className="capitalize">{c.channel}</Badge>
+                <Badge variant={c.status === "live" ? "default" : "outline"}>{c.status}</Badge>
+                <span className="ml-auto text-sm text-muted-foreground">${c.dailyBudget}/day</span>
+              </div>
+              <p className="mt-2 text-sm font-medium">{c.headline}</p>
+              <p className="mt-1 text-sm text-muted-foreground whitespace-pre-wrap">{c.primaryText}</p>
+              <p className="mt-2 text-xs text-muted-foreground">Targeting: {c.targeting}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <CopyButton text={`${c.headline}\n\n${c.primaryText}\n\nBudget: $${c.dailyBudget}/day\nTargeting: ${c.targeting}`} label="Copy creative" />
+                <form action={setCampaignStatus}>
+                  <input type="hidden" name="id" value={company.id} />
+                  <input type="hidden" name="campaignId" value={c.id} />
+                  <input type="hidden" name="status" value={c.status === "live" ? "paused" : "live"} />
+                  <Button type="submit" size="sm" variant="outline">
+                    {c.status === "live" ? "Pause" : "Set live"}
+                  </Button>
+                </form>
+              </div>
             </li>
           ))}
         </ul>

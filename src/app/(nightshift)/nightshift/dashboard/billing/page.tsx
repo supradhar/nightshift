@@ -9,11 +9,20 @@ import { Button } from "@/components/ui/button";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Plan & credits" };
 
-export default async function BillingPage() {
+export default async function BillingPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireNightshiftUser("/nightshift/dashboard/billing");
+  const sp = await searchParams;
   const [credits, companies] = await Promise.all([creditState(user.id), nightshift.listCompanies(user.id)]);
   const portal = customerPortalUrl();
   const pct = credits.unlimited ? 0 : Math.min(100, Math.round((credits.used / Math.max(1, credits.included)) * 100));
+  const note =
+    sp.paid === "1"
+      ? "Payment received. Your plan updates as soon as Stripe confirms."
+      : sp.activated === "1"
+        ? "Plan activated on this server."
+        : sp.need_stripe === "1"
+          ? "Add STRIPE_SECRET_KEY to take card payments, or keep self-checkout for this machine."
+          : null;
 
   return (
     <div className="grid gap-6">
@@ -21,6 +30,7 @@ export default async function BillingPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Plan &amp; credits</h1>
         <p className="mt-1 text-sm text-muted-foreground">Signed in as {user.email}.</p>
       </div>
+      {note && <p className="rounded-xl border border-border bg-card px-4 py-3 text-sm">{note}</p>}
 
       <section className="grid gap-4 rounded-2xl border border-border bg-card p-6 md:grid-cols-3">
         <div>

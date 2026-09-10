@@ -1,11 +1,11 @@
-import { randomUUID } from "node:crypto";
 import { reviews } from "@/lib/reviews/store";
-import { emailMode, sendEmail } from "@/lib/engine/email";
 import { AGENTS, AGENT_BY_KEY, type AgentContext } from "./agents";
 import { aiMode, generate } from "./ai";
 import { nightshift } from "./store";
 import { TIER_BY_KEY, isUnlimitedAccount } from "./tiers";
-import type { AgentKey, AgentTask, Company, TaskTrigger } from "./types";
+import { connectionsFor, deliverAndRecord, mailDeliveryMode, postWebhook } from "./deliver";
+import { newId } from "./ids";
+import type { AdCampaign, AgentKey, AgentTask, Company, SocialPlatform, TaskTrigger } from "./types";
 
 const MAX_OUTREACH_PER_RUN = 5;
 const MAX_SUPPORT_PER_RUN = 5;
@@ -74,6 +74,14 @@ function titleOf(markdown: string, fallback: string): string {
 
 function codeBlocks(markdown: string): string[] {
   return [...markdown.matchAll(/```[a-z]*\n([\s\S]*?)```/g)].map((m) => m[1].trim()).filter(Boolean);
+}
+
+function platformFromHeading(heading: string, index: number): SocialPlatform {
+  const s = heading.toLowerCase();
+  if (s.includes("linkedin")) return "linkedin";
+  if (s.includes("instagram")) return "instagram";
+  if (/\bx\b/.test(s) || s.includes("twitter")) return "x";
+  return (["x", "x", "x", "linkedin", "instagram"] as SocialPlatform[])[index] ?? "other";
 }
 
 function sanitizeHtml(html: string): string {
@@ -167,23 +175,32 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
     }
 
     if (agentKey === "social") {
-      const posts = codeBlocks(output);
-      summary = posts.length ? `Wrote ${posts.length} posts for X, LinkedIn and Instagram plus a 7-day theme calendar.` : undefined;
-      const hook = process.env.SOCIAL_WEBHOOK_URL;
-      if (hook && posts.length) {
-        try {
-          const res = await fetch(hook, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ company: company.name, slug: company.slug, posts }),
-            signal: AbortSignal.timeout(15_000),
-          });
-          actions.push(res.ok ? `Sent ${posts.length} posts to your publishing webhook.` : `Publishing webhook answered ${res.status}.`);
-        } catch (err) {
-          actions.push(`Publishing webhook failed: ${err instanceof Error ? err.message : "unknown error"}`);
-        }
-      } else if (posts.length) {
-        actions.push(`Drafted ${posts.length} posts. Set SOCIAL_WEBHOOK_URL to publish automatically.`);
+      const parsed = [...output.matchAll(/###\s*([^\n]+)\n```[a-z]*\n([\s\S]*?)```/g)];
+      const items = parsed.length
+        ? parsed.map((m, i) => ({ platform: platformFromHeading(m[1], i), body: m[2].trim() }))
+        : codeBlocks(output).map((body, i) => ({ platform: platformFromHeading("", i), body }));
+      summary = items.length ? `Published ${items.length} posts to the company social feed.` : undefined;
+      const cfg = await connectionsFor(company.userId);
+      const hookOk = items.length ? await postWebhook(cfg.socialWebhookUrl, { company: company.name, slug: company.slug, posts: items.map((p) => p.body) }) : false;
+      if (items.length) {
+        await nightshift.mutateCompany(companyId, (c) => {
+          for (const item of items) {
+            c.posts.unshift({
+              id: newId(),
+              platform: item.platform,
+              body: item.body,
+              status: "published",
+              publishedAt: new Date().toISOString(),
+              webhookOk: hookOk || undefined,
+            });
+          }
+          c.posts = c.posts.slice(0, 200);
+        });
+        actions.push(
+          hookOk
+            ? `Published ${items.length} posts in Workspace and sent them to your webhook.`
+            : `Published ${items.length} posts in Workspace. Add a social webhook in Settings to push them to Buffer/Zapier.`,
+        );
       }
     }
 
@@ -195,14 +212,14 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
       summary = `Wrote a 3-email sequence for ${company.targetCustomer || "the target customer"}.`;
       if (!pending.length) {
         actions.push("No new leads in the list. Add leads in Workspace to start sending.");
-      } else if (emailMode() !== "smtp") {
-        actions.push(`${pending.length} lead${pending.length === 1 ? "" : "s"} waiting. Connect SMTP to send automatically.`);
       } else if (first) {
+        const cfg = await connectionsFor(company.userId);
+        const mode = mailDeliveryMode(cfg);
         let sent = 0;
         for (const lead of pending) {
           const body = first.replace(/\{\{\s*name\s*\}\}/g, lead.name || "there").replace(/\{\{\s*company\s*\}\}/g, lead.company || "your business");
           try {
-            await sendEmail({ to: lead.email, subject, text: body });
+            await deliverAndRecord(companyId, company.userId, { to: lead.email, subject, text: body });
             sent += 1;
             await nightshift.mutateCompany(companyId, (c) => {
               const l = c.leads.find((x) => x.id === lead.id);
@@ -215,8 +232,62 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
             actions.push(`Could not email ${lead.email}: ${err instanceof Error ? err.message : "error"}`);
           }
         }
-        actions.push(`Sent email 1 to ${sent} lead${sent === 1 ? "" : "s"}.`);
+        actions.push(
+          mode === "outbox"
+            ? `Queued email 1 to ${sent} lead${sent === 1 ? "" : "s"} in Sent. Connect Resend or SMTP in Settings to deliver to real inboxes.`
+            : `Sent email 1 to ${sent} lead${sent === 1 ? "" : "s"} via ${mode}.`,
+        );
       }
+    }
+
+    if (agentKey === "ads") {
+      const blocks = codeBlocks(output);
+      const headlines = blocks.map((b) => {
+        const headline = b.match(/Headline:\s*(.+)/i)?.[1]?.trim() ?? b.split("\n")[0]?.slice(0, 80) ?? "Campaign";
+        const primaryText = b.match(/Primary text:\s*([\s\S]+)/i)?.[1]?.trim() ?? b.match(/Description:\s*([\s\S]+)/i)?.[1]?.trim() ?? b;
+        return { headline, primaryText: primaryText.slice(0, 500) };
+      });
+      const meta = headlines.slice(0, 3);
+      const google = headlines.slice(3, 4);
+      const created: AdCampaign[] = [];
+      const ts = new Date().toISOString();
+      if (meta.length) {
+        created.push({
+          id: newId(),
+          name: "Meta — interest + broad test",
+          channel: "meta",
+          status: "live",
+          dailyBudget: 5,
+          headline: meta[0].headline,
+          primaryText: meta.map((m) => m.primaryText).join("\n\n"),
+          targeting: company.targetCustomer || "Small-business owners in the niche",
+          createdAt: ts,
+          launchedAt: ts,
+        });
+      }
+      created.push({
+        id: newId(),
+        name: "Google Search — exact match",
+        channel: "google",
+        status: "live",
+        dailyBudget: 5,
+        headline: google[0]?.headline ?? `${company.name} | ${company.idea.slice(0, 30)}`,
+        primaryText: google[0]?.primaryText ?? `Set up in minutes. ${company.idea}. Free trial.`,
+        targeting: `"${company.idea.toLowerCase()}" and related problem keywords`,
+        createdAt: ts,
+        launchedAt: ts,
+      });
+      const cfg = await connectionsFor(company.userId);
+      const hookOk = await postWebhook(cfg.adsWebhookUrl, { company: company.name, slug: company.slug, campaigns: created });
+      await nightshift.mutateCompany(companyId, (c) => {
+        c.campaigns = [...created, ...c.campaigns.filter((x) => x.status === "paused")].slice(0, 50);
+      });
+      summary = `Launched ${created.length} campaigns in the Ads workspace ($10/day test).`;
+      actions.push(
+        hookOk
+          ? "Campaigns are live in Workspace and were sent to your ads webhook."
+          : "Campaigns are live in Workspace with copy, targeting and budget. Export or connect a webhook in Settings to push them into Meta/Google Ads.",
+      );
     }
 
     if (agentKey === "support") {
@@ -288,7 +359,7 @@ async function writeReport(company: Company, kind: "morning_plan" | "evening_sum
     if (kind === "morning_plan") {
       const owner = await reviews.getUser(company.userId);
       if (owner) {
-        await sendEmail({ to: owner.email, subject: `${company.name}: your morning plan`, text: output }).catch(() => undefined);
+        await deliverAndRecord(company.id, company.userId, { to: owner.email, subject: `${company.name}: your morning plan`, text: output }).catch(() => undefined);
       }
     }
     return done;
@@ -394,8 +465,4 @@ export async function runEveningSummary(companyId: string, trigger: TaskTrigger)
   });
 }
 
-export function newId() {
-  return randomUUID();
-}
-
-export { aiMode };
+export { aiMode, newId };
