@@ -12,7 +12,7 @@ export function createJsonDb<T extends object>(fileName: string, empty: () => T)
     : path.join(process.cwd(), "data");
   const file = path.join(dir, fileName);
   const key = `__jsondb:${fileName}`;
-  const g = globalThis as unknown as Record<string, { data?: T; write?: Promise<void> }>;
+  const g = globalThis as unknown as Record<string, { data?: T; write?: Promise<void>; update?: Promise<void> }>;
   g[key] ??= {};
   const slot = g[key];
 
@@ -53,12 +53,20 @@ export function createJsonDb<T extends object>(fileName: string, empty: () => T)
 
   return {
     read,
-    /** Mutate the data in place, then persist. */
+    /** Mutate the data in place, then persist. Serialized so concurrent agents cannot clobber writes. */
     async update<R>(fn: (data: T) => R | Promise<R>): Promise<R> {
-      const data = await read();
-      const result = await fn(data);
-      await write();
-      return result;
+      const run = async () => {
+        const data = await read();
+        const result = await fn(data);
+        await write();
+        return result;
+      };
+      const next = (slot.update ?? Promise.resolve()).then(run, run);
+      slot.update = next.then(
+        () => undefined,
+        () => undefined,
+      );
+      return next;
     },
   };
 }

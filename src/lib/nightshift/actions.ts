@@ -75,11 +75,21 @@ function companyFields(fd: FormData) {
   return { value: { name, idea, description, targetCustomer, timezone, runHour, runCadence, autoRun, externalUrl: externalUrl || undefined } } as const;
 }
 
+function sleep(ms: number) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+/** Run an agent as soon as the company is idle. Retries so a cycle cannot swallow new leads/inbox. */
 function kickAgent(companyId: string, agent: AgentKey) {
   after(async () => {
     try {
-      if (await nightshift.hasRunningTask(companyId)) return;
-      await runAgent(companyId, agent, { trigger: "manual", charge: false });
+      for (let i = 0; i < 36; i++) {
+        if (!(await nightshift.hasRunningTask(companyId))) {
+          await runAgent(companyId, agent, { trigger: "manual", charge: false });
+          return;
+        }
+        await sleep(10_000);
+      }
     } catch (err) {
       console.error(`[nightshift] auto ${agent} failed:`, err);
     }

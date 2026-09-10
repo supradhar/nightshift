@@ -53,6 +53,7 @@ export function LeadsForm({ companyId }: { companyId: string }) {
   const [state, action, pending] = useActionState(addLeads, {});
   const [leads, setLeads] = useState("");
   const ref = useResetOnOk(state);
+  useOkToast(state, "Leads saved. Outreach will email them as soon as the team is free.");
   useEffect(() => {
     if (!state.ok) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reset controlled field after successful action
@@ -180,6 +181,10 @@ export function SupportReplyForm({
 }) {
   const [state, action, pending] = useActionState(sendSupportReply, {});
   const [text, setText] = useState(draft);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- keep the textarea in sync if support redrafts
+    setText(draft);
+  }, [draft]);
   useOkToast(state, "Reply sent.");
   return (
     <form action={action} className="mt-3 grid gap-2">

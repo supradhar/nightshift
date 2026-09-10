@@ -67,6 +67,22 @@ export default async function CompanyOverview({
 
       {showTiers && <TierPicker user={user} current={credits.tier.key} compact />}
 
+      {(leadsWaiting > 0 || repliesWaiting > 0) && (
+        <Alert>
+          <InboxIcon />
+          <AlertTitle>Needs you</AlertTitle>
+          <AlertDescription>
+            {leadsWaiting > 0 ? `${leadsWaiting} lead${leadsWaiting === 1 ? "" : "s"} waiting for outreach. ` : ""}
+            {repliesWaiting > 0
+              ? `${repliesWaiting} support repl${repliesWaiting === 1 ? "y" : "ies"} drafted — edit and send from Workspace.`
+              : ""}{" "}
+            <Link href={`${base}/workspace`} className="font-medium underline-offset-4 hover:underline">
+              Open Workspace
+            </Link>
+          </AlertDescription>
+        </Alert>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           icon={CoinsIcon}

@@ -189,17 +189,24 @@ export const nightshift = {
       return t;
     });
   },
-  /** Marks tasks left "running" by a crashed or restarted process as failed. */
-  async failStaleTasks(olderThanMs = 15 * 60_000) {
+  /**
+   * Marks tasks left "running" as failed. Pass 0 on boot so orphaned work from the
+   * previous process cannot block the next cycle. The scheduler also calls this each
+   * minute with a few minutes' grace so a hung model call cannot stall a company all day.
+   */
+  async failStaleTasks(olderThanMs = 3 * 60_000, error = "Timed out waiting for the model.") {
     const cutoff = Date.now() - olderThanMs;
-    await db.update((d) => {
+    return db.update((d) => {
+      let n = 0;
       for (const t of d.tasks) {
         if (t.status === "running" && Date.parse(t.startedAt) < cutoff) {
           t.status = "failed";
-          t.error = "Interrupted by a server restart.";
+          t.error = error;
           t.finishedAt = now();
+          n += 1;
         }
       }
+      return n;
     });
   },
 

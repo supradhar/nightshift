@@ -64,7 +64,7 @@ async function anthropic(req: AiRequest): Promise<string> {
       system: req.system,
       messages: [{ role: "user", content: req.prompt }],
     }),
-    signal: AbortSignal.timeout(120_000),
+    signal: AbortSignal.timeout(75_000),
   });
   if (!res.ok) throw new AiError(`Anthropic ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const data = (await res.json()) as { content?: { type: string; text?: string }[] };
@@ -98,7 +98,7 @@ async function openai(req: AiRequest): Promise<string> {
         { role: "user", content: req.prompt },
       ],
     }),
-    signal: AbortSignal.timeout(120_000),
+    signal: AbortSignal.timeout(75_000),
   });
   if (!res.ok) throw new AiError(`${base} ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const data = (await res.json()) as { choices?: { message?: { content?: string | null } }[] };
@@ -107,9 +107,23 @@ async function openai(req: AiRequest): Promise<string> {
   return text;
 }
 
-/** Returns model text, or null in draft mode so the caller can use its template. */
+const GENERATE_TIMEOUT_MS = 80_000;
+
+/** Returns model text, or null in draft mode / on timeout so the caller can use its template. */
 export async function generate(req: AiRequest): Promise<string | null> {
   const mode = aiMode();
   if (mode === "draft") return null;
-  return mode === "anthropic" ? anthropic(req) : openai(req);
+  const pending = mode === "anthropic" ? anthropic(req) : openai(req);
+  void pending.catch(() => undefined);
+  try {
+    return await Promise.race([
+      pending,
+      new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new AiError("Model timed out")), GENERATE_TIMEOUT_MS);
+      }),
+    ]);
+  } catch (err) {
+    console.error("[nightshift] generate failed:", err instanceof Error ? err.message : err);
+    return null;
+  }
 }

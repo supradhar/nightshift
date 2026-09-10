@@ -205,6 +205,9 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
     const ctx = await buildContext(company);
     const generated = await generate({ system: agent.system, prompt: agent.prompt(ctx), maxTokens: agentKey === "engineer" ? 6000 : 2200 });
     const actions: string[] = [];
+    if (generated == null && aiMode() !== "draft") {
+      actions.push("The model timed out or failed; used the structured draft so the cycle could continue. Re-run this agent when the API is healthy.");
+    }
     let output = generated ?? agent.draft(ctx);
     let summary: string | undefined;
 
@@ -529,17 +532,53 @@ export async function runCycle(companyId: string, trigger: TaskTrigger): Promise
     if (!setting?.enabled) continue;
     if (agent.key === "ceo" && missionFresh) continue;
     if (agent.premium && !state.tier.ads && !state.unlimited) continue;
-    await runAgent(companyId, agent.key, { trigger, charge: false });
-    ran += 1;
+    try {
+      await runAgent(companyId, agent.key, { trigger, charge: false });
+      ran += 1;
+    } catch (err) {
+      console.error(`[nightshift] ${agent.name} skipped for ${company.name}:`, err);
+    }
   }
+  await catchUpWorkspace(companyId, trigger);
   const fresh = (await nightshift.getCompany(companyId))!;
   await writeReport(fresh, "morning_plan", trigger);
+  if (eveningSummaryDue(fresh)) {
+    await runEveningSummary(companyId, trigger);
+  }
   await nightshift.mutateCompany(companyId, (c) => {
     c.lastCycleAt = new Date().toISOString();
     c.lastCycleDate = localClock(c.timezone).date;
     c.status = refreshStatus(c);
   });
   return { ran };
+}
+
+const EVENING_HOUR = 18;
+
+export function eveningSummaryDue(c: Company): boolean {
+  const { date, hour } = localClock(c.timezone);
+  return hour >= EVENING_HOUR && c.lastSummaryDate !== date;
+}
+
+/** Email leftover new leads / draft leftover inbox after a cycle that started before they were added. */
+async function catchUpWorkspace(companyId: string, trigger: TaskTrigger) {
+  const c = await nightshift.getCompany(companyId);
+  if (!c) return;
+  if (c.agents.outreach?.enabled && c.leads.some((l) => leadStep(l) === 0)) {
+    try {
+      await runAgent(companyId, "outreach", { trigger, charge: false });
+    } catch (err) {
+      console.error(`[nightshift] outreach catch-up failed for ${c.name}:`, err);
+    }
+  }
+  const after = await nightshift.getCompany(companyId);
+  if (after?.agents.support?.enabled && after.inbox.some((m) => !m.draftReply)) {
+    try {
+      await runAgent(companyId, "support", { trigger, charge: false });
+    } catch (err) {
+      console.error(`[nightshift] support catch-up failed for ${c.name}:`, err);
+    }
+  }
 }
 
 export async function runEveningSummary(companyId: string, trigger: TaskTrigger) {
