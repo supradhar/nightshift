@@ -133,6 +133,93 @@ function inboxSpec(name: string): ProductSpec {
   };
 }
 
+function chatbotSpec(name: string): ProductSpec {
+  return {
+    version: 1,
+    productTitle: "AI chatbot",
+    oneLiner: `${name} answers from a knowledge base and keeps every thread in one place.`,
+    entities: [
+      {
+        key: "threads",
+        singular: "thread",
+        plural: "threads",
+        titleField: "subject",
+        statusField: "status",
+        filterField: "channel",
+        fields: [
+          { key: "subject", label: "Subject", type: "text", required: true },
+          { key: "channel", label: "Channel", type: "select", options: ["web", "email", "api"] },
+          { key: "status", label: "Status", type: "select", options: ["open", "waiting", "resolved"] },
+          { key: "notes", label: "Notes", type: "textarea" },
+        ],
+      },
+      {
+        key: "articles",
+        singular: "article",
+        plural: "articles",
+        titleField: "title",
+        filterField: "topic",
+        fields: [
+          { key: "title", label: "Title", type: "text", required: true },
+          { key: "topic", label: "Topic", type: "text" },
+          { key: "body", label: "Body", type: "textarea" },
+        ],
+      },
+    ],
+  };
+}
+
+function agentPlatformSpec(name: string): ProductSpec {
+  return {
+    version: 1,
+    productTitle: "AI agent platform",
+    oneLiner: `${name} is a console for named agents, tools and runs — not a generic todo list.`,
+    entities: [
+      {
+        key: "playbooks",
+        singular: "playbook",
+        plural: "playbooks",
+        titleField: "name",
+        statusField: "status",
+        filterField: "status",
+        fields: [
+          { key: "name", label: "Playbook", type: "text", required: true },
+          { key: "status", label: "Status", type: "select", options: ["draft", "live", "paused"] },
+          { key: "trigger", label: "Trigger", type: "text" },
+          { key: "notes", label: "Notes", type: "textarea" },
+        ],
+      },
+      {
+        key: "tools",
+        singular: "tool",
+        plural: "tools",
+        titleField: "name",
+        statusField: "status",
+        fields: [
+          { key: "name", label: "Tool", type: "text", required: true },
+          { key: "kind", label: "Kind", type: "select", options: ["search", "http", "email", "data"] },
+          { key: "status", label: "Status", type: "select", options: ["ready", "needs_you"] },
+          { key: "notes", label: "Notes", type: "textarea" },
+        ],
+      },
+      {
+        key: "runs",
+        singular: "run",
+        plural: "runs",
+        titleField: "title",
+        statusField: "status",
+        filterField: "status",
+        fields: [
+          { key: "title", label: "Run", type: "text", required: true },
+          { key: "playbook", label: "Playbook", type: "text" },
+          { key: "status", label: "Status", type: "select", options: ["queued", "running", "done", "failed"] },
+          { key: "notes", label: "Notes", type: "textarea" },
+        ],
+      },
+    ],
+  };
+}
+
 function genericSpec(name: string, idea: string): ProductSpec {
   return {
     version: 1,
@@ -172,6 +259,12 @@ function genericSpec(name: string, idea: string): ProductSpec {
 
 export function inferSpec(company: Pick<Company, "name" | "idea">): ProductSpec {
   const t = `${company.idea} ${company.name}`.toLowerCase();
+  if (/\b(ai agents?|agent platform|multi-?agent|autonomous agents?|orchestrat|agent builder|agentic)\b/.test(t)) {
+    return agentPlatformSpec(company.name);
+  }
+  if (/\b(chatbots?|chat bot|assistant|copilot|conversational ai|support chat)\b/.test(t)) {
+    return chatbotSpec(company.name);
+  }
   if (/\b(incidents?|sre|uptime|on-?call|pager|reliability|observab|outage|health check|service health)\b/.test(t)) {
     return incidentSpec(company.name);
   }
@@ -221,6 +314,31 @@ export function seedTables(spec: ProductSpec, name: string): Record<string, Prod
       messages: [
         rec({ subject: "Waitlist: pricing question", from: "Maya", queue: "waitlist", status: "open", body: "Is the monthly plan billed in advance?" }),
         rec({ subject: "Onboarding hiccup", from: "Jordan", queue: "support", status: "open", body: "Cannot find the morning summary email." }),
+      ],
+    };
+  }
+  if (spec.entities.some((e) => e.key === "playbooks")) {
+    return {
+      playbooks: [
+        rec({ name: "Triage inbound", status: "live", trigger: "new message", notes: "Route to Researcher or Operator." }),
+        rec({ name: "Weekly digest", status: "draft", trigger: "Monday 08:00", notes: "Summarise runs for the founder." }),
+      ],
+      tools: [
+        rec({ name: "Knowledge search", kind: "search", status: "ready", notes: "Built-in." }),
+        rec({ name: "Outbound email", kind: "email", status: "needs_you", notes: "Connect Resend in Nightshift settings." }),
+      ],
+      runs: [rec({ title: "First dry run", playbook: "Triage inbound", status: "done", notes: "Seeded so the console is not empty." })],
+    };
+  }
+  if (spec.entities.some((e) => e.key === "threads")) {
+    return {
+      threads: [
+        rec({ subject: "How do I get started?", channel: "web", status: "open", notes: "Waitlist joiner." }),
+        rec({ subject: "Pricing", channel: "email", status: "resolved", notes: "Monthly plan answered." }),
+      ],
+      articles: [
+        rec({ title: `What ${name} does`, topic: "product", body: "Replace with your real help article." }),
+        rec({ title: "Pricing", topic: "billing", body: "Simple monthly plan. No seat tax." }),
       ],
     };
   }

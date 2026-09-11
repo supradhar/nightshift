@@ -36,6 +36,10 @@ function emptyProduct(company: Pick<Company, "id" | "slug" | "name">): CompanyPr
     tables: {},
     sessions: [],
     buildTasks: [],
+    features: [],
+    chats: [],
+    assistants: [],
+    knowledge: [],
     events: [],
   };
 }
@@ -49,6 +53,10 @@ function hydrate(p: CompanyProduct): CompanyProduct {
   p.tables ??= {};
   p.sessions ??= [];
   p.buildTasks ??= [];
+  p.features ??= [];
+  p.chats ??= [];
+  p.assistants ??= [];
+  p.knowledge ??= [];
   p.events ??= [];
   return p;
 }
@@ -126,7 +134,14 @@ export const productStore = {
         if (data.tables[key].length > 500) data.tables[key] = data.tables[key].slice(0, 500);
       }
       if (data.sessions.length > 200) data.sessions = data.sessions.slice(0, 200);
-      if (data.buildTasks.length > 120) data.buildTasks = data.buildTasks.slice(0, 120);
+      while (data.buildTasks.length > 120) {
+        const doneAt = data.buildTasks.findIndex((t) => t.status === "done");
+        if (doneAt < 0) break;
+        data.buildTasks.splice(doneAt, 1);
+      }
+      if (data.chats.length > 400) data.chats = data.chats.slice(0, 400);
+      if (data.assistants.length > 40) data.assistants = data.assistants.slice(0, 40);
+      if (data.knowledge.length > 200) data.knowledge = data.knowledge.slice(0, 200);
       await writeRaw(slug);
       return result;
     };

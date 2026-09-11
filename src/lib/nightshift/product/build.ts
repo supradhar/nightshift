@@ -7,6 +7,7 @@ import { addRecord, ensureProductSpec, inferSpec, parseSpecJson, specPrompt } fr
 import { applyBrandToHtml, inferBrand, parseBrandJson } from "./brand";
 import { landingPageHtml } from "@/lib/nightshift/agents";
 import { ensureBuildPlan } from "./plan";
+import { enableFeature, FEATURE_CATALOG } from "./features";
 
 function now() {
   return new Date().toISOString();
@@ -57,7 +58,101 @@ async function publishWebsite(company: Company, taskTitle: string) {
   return Boolean(extractHtml(raw ?? ""));
 }
 
+async function deepenFromTitle(company: Company, task: BuildTask): Promise<string | undefined> {
+  const title = `${task.title} ${task.detail}`.toLowerCase();
+  if (/\b(chatbots?|chat|assistant|copilot|conversational)\b/.test(title)) {
+    await enableFeature(company.slug, "chat", company);
+    await enableFeature(company.slug, "knowledge", company);
+    await productStore.update(company.slug, (p) => {
+      p.knowledge.unshift({
+        id: newId(),
+        title: task.title.slice(0, 120),
+        body: task.detail.slice(0, 2000) || `Capability added for ${company.name}.`,
+        createdAt: now(),
+      });
+    });
+    return `Chat and knowledge updated: ${task.title}.`;
+  }
+  if (/\b(agents?|orchestrat|playbook|multi-?agent)\b/.test(title)) {
+    await enableFeature(company.slug, "agents", company);
+    await productStore.update(company.slug, (p) => {
+      if (p.assistants.some((a) => a.name.toLowerCase() === task.title.toLowerCase())) return;
+      p.assistants.push({
+        id: newId(),
+        name: task.title.replace(/^ship( an)? /i, "").slice(0, 60) || "Specialist",
+        role: "Specialist",
+        instructions: task.detail.slice(0, 800) || `Help ${company.name} with the latest research finding.`,
+      });
+    });
+    return `Agent console updated: ${task.title}.`;
+  }
+  if (/\b(knowledge|wiki|rag|articles?)\b/.test(title)) {
+    await enableFeature(company.slug, "knowledge", company);
+    await productStore.update(company.slug, (p) => {
+      p.knowledge.unshift({
+        id: newId(),
+        title: task.title.slice(0, 120),
+        body: task.detail.slice(0, 2000) || company.idea.slice(0, 800),
+        createdAt: now(),
+      });
+    });
+    return `Knowledge base updated: ${task.title}.`;
+  }
+  if (/\b(search|find)\b/.test(title)) {
+    await enableFeature(company.slug, "search", company);
+    return "Full-text search is live on every entity.";
+  }
+  if (/\b(insight|analytics|metric|dashboard)\b/.test(title)) {
+    await enableFeature(company.slug, "analytics", company);
+    return "Insights is live with counts from the company database.";
+  }
+  if (/\b(calendar|week|schedule)\b/.test(title)) {
+    await enableFeature(company.slug, "calendar", company);
+    return "Week calendar is live.";
+  }
+  if (/\b(csv|export)\b/.test(title) && !/\bimport\b/.test(title)) {
+    await enableFeature(company.slug, "csv_export", company);
+    return "CSV export is live on every entity.";
+  }
+  if (/\bimport\b/.test(title)) {
+    await enableFeature(company.slug, "csv_import", company);
+    return "CSV import is live — paste a spreadsheet on any entity page.";
+  }
+  if (/\bbulk\b/.test(title)) {
+    await enableFeature(company.slug, "bulk", company);
+    return "Bulk status updates are live.";
+  }
+  if (/\b(group|cluster|neighborhood)\b/.test(title)) {
+    await enableFeature(company.slug, "cluster", company);
+    return "Home view groups related work.";
+  }
+  if (/\b(assign|owner|driver)\b/.test(title)) {
+    await enableFeature(company.slug, "assign", company);
+    return "Records can have an owner.";
+  }
+  if (/\b(standing|recurring|repeat)\b/.test(title)) {
+    await enableFeature(company.slug, "standing", company);
+    return "Standing / recurring work is on the record.";
+  }
+  if (/\b(remind|due today)\b/.test(title)) {
+    await enableFeature(company.slug, "reminders", company);
+    return "Due-today board is on the home screen.";
+  }
+  if (/\b(load|capacity|workload)\b/.test(title)) {
+    await enableFeature(company.slug, "load", company);
+    return "Workload by owner is on the home screen.";
+  }
+  return undefined;
+}
+
 async function improveProduct(company: Company, task: BuildTask, product: CompanyProduct): Promise<string> {
+  if (task.feature) {
+    await enableFeature(company.slug, task.feature, company);
+    const def = FEATURE_CATALOG.find((f) => f.id === task.feature);
+    return `${def ? def.title(company, product) : task.title} is live in the product.`;
+  }
+  const deepened = await deepenFromTitle(company, task);
+  if (deepened) return deepened;
   const title = task.title.toLowerCase();
   if (/print|sheet/.test(title)) {
     return "Printable operator sheet is live at /app/sheet.";

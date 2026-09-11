@@ -1,5 +1,6 @@
 import type { AgentKey, Company, CompanyDocument, DocumentKind, LedgerEntry } from "./types";
 import { DOCUMENT_LABELS } from "./types";
+import { ROADMAP_INSTRUCTION, draftBuildNext } from "./product/roadmap";
 import { inferMonthlyPriceCents } from "./product/pricing";
 
 export interface AgentContext {
@@ -119,24 +120,24 @@ Ten conversations with real prospects, a live landing page with a waitlist, and 
 - Building too much: ship the smallest thing that delivers the promise.
 
 ## Team plan
-- Research and Competitors: refine positioning weekly.
+- Research and Competitors: research what to build next and queue development tasks.
 - Social and Outreach: fill the top of the funnel every night.
 - Support: turn every question into a FAQ entry.
 - Finance: report cash and runway every night.
-- Engineer: keep the live product (site, waitlist, checkout) current with the offer.`;
+- Engineer: ship one backlog task every cycle (chatbot, agents, or whatever Research queued).`;
     },
   },
   {
     key: "research",
     name: "Market Research",
     role: "Analyst",
-    description: "Sizes the market, maps customer segments and their pain, and finds where they gather online.",
+    description: "Researches the market and what to build next. Queues development tasks (chatbot, agents, whatever the idea needs) for the Engineer.",
     schedule: "Each cycle",
     credits: 1,
     document: "market_research",
     system: BASE_SYSTEM + " You are a pragmatic market researcher who cares about where paying customers actually are.",
     prompt: (ctx) =>
-      `${brief(ctx)}\n\nWrite a market research report: customer segments (ranked), the specific pain in each, how they solve it today, willingness to pay (with assumptions labeled), where these customers gather online (communities, subreddits, newsletters, events: be specific by name where you are confident), buying triggers, and three positioning angles to test. Under 700 words.`,
+      `${brief(ctx)}\n\nWrite a market research report: customer segments (ranked), the specific pain in each, how they solve it today, willingness to pay (with assumptions labeled), where these customers gather online (communities, subreddits, newsletters, events: be specific by name where you are confident), buying triggers, and three positioning angles to test. Under 700 words.\n\nThen decide what to BUILD next so the product is more successful — a chatbot, an agent console, a knowledge base, a calendar, search, whatever THIS idea needs.\n${ROADMAP_INSTRUCTION}`,
     draft: (ctx) => {
       const c = ctx.company;
       return `# Market research: ${c.name}
@@ -169,7 +170,9 @@ Ten conversations with real prospects, a live landing page with a waitlist, and 
 ## Positioning angles to test
 1. Outcome: "${c.idea}, done for you every night."
 2. Time: "Get the afternoon back."
-3. Risk: "Never miss another one."`;
+3. Risk: "Never miss another one."
+
+${draftBuildNext(c)}`;
     },
   },
   {
@@ -182,7 +185,7 @@ Ten conversations with real prospects, a live landing page with a waitlist, and 
     document: "competitor_research",
     system: BASE_SYSTEM + " You are a competitive analyst. Only name real competitors you are confident exist; otherwise describe categories.",
     prompt: (ctx) =>
-      `${brief(ctx)}\n\nWrite a competitor landscape: direct competitors and substitutes (categories if unsure of names), their typical pricing, what customers complain about, gaps we can own, a comparison table (Us vs. typical incumbent) and three concrete differentiation moves. Under 600 words.`,
+      `${brief(ctx)}\n\nWrite a competitor landscape: direct competitors and substitutes (categories if unsure of names), their typical pricing, what customers complain about, gaps we can own, a comparison table (Us vs. typical incumbent) and three concrete differentiation moves. Under 600 words.\n\nEnd with development work we should ship to win.\n${ROADMAP_INSTRUCTION}`,
     draft: (ctx) => {
       const c = ctx.company;
       return `# Competitor landscape: ${c.name}
@@ -208,7 +211,9 @@ Ten conversations with real prospects, a live landing page with a waitlist, and 
 ## Differentiation moves
 1. Own one customer type completely: language, examples and templates for ${c.targetCustomer || "them"} only.
 2. Sell the outcome, not the software: report results, not features.
-3. Publish pricing and a two-minute set-up video on the landing page.`;
+3. Publish pricing and a two-minute set-up video on the landing page.
+
+${draftBuildNext(c)}`;
     },
   },
   {
@@ -511,7 +516,7 @@ ${c.ledger.length ? "" : "- The ledger is empty. Log every subscription, domain,
     name: "Engineer",
     role: "Builder",
     description:
-      "Turns the idea into a data model, schema, brand, website and working app. Ships one build-plan task every cycle. The backlog never empties.",
+      "Turns the idea into a complete product, then ships whatever Research queued next — chatbot, agents, knowledge, calendar, search — one task per cycle. The backlog never empties.",
     schedule: "Each cycle",
     credits: 1,
     document: "website_spec",
@@ -520,7 +525,7 @@ ${c.ledger.length ? "" : "- The ledger is empty. Log every subscription, domain,
     prompt: (ctx) =>
       `${brief(ctx, "compact")}\n\nWrite a short status note for the next product increment of ${ctx.company.name}. The live product is /c/${ctx.company.slug}/app. Mention the data model (entities), schema, brand, website and what should be improved next. Under 250 words.`,
     draft: (ctx) =>
-      `# ${ctx.company.name} build status\n\nThe working product is live at /c/${ctx.company.slug}/app. The Engineer takes the next open task from the company build plan every cycle (spec → schema → brand → website → app → accounts → infra, then keep improving). The backlog is refilled when it empties.`,
+      `# ${ctx.company.name} build status\n\nThe working product is live at /c/${ctx.company.slug}/app. Research keeps deciding what would make this product successful (chatbot, agents, knowledge — whatever THIS idea needs) and queues it. The Engineer ships one of those tasks every cycle. When the list is empty it is refilled.`,
   },
 ];
 

@@ -86,6 +86,29 @@ export interface ProductSession {
   createdAt: string;
 }
 
+export interface ProductChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  createdAt: string;
+}
+
+export interface ProductAssistant {
+  id: string;
+  name: string;
+  role: string;
+  instructions: string;
+  lastOutput?: string;
+  lastRunAt?: string;
+}
+
+export interface KnowledgeArticle {
+  id: string;
+  title: string;
+  body: string;
+  createdAt: string;
+}
+
 export interface ProductBrand {
   primary: string;
   ink: string;
@@ -94,11 +117,28 @@ export interface ProductBrand {
   font: string;
 }
 
+export type ProductFeatureId =
+  | "search"
+  | "calendar"
+  | "analytics"
+  | "csv_export"
+  | "csv_import"
+  | "bulk"
+  | "assign"
+  | "cluster"
+  | "standing"
+  | "reminders"
+  | "load"
+  | "chat"
+  | "agents"
+  | "knowledge";
+
 export type BuildArea = "spec" | "schema" | "design" | "website" | "app" | "accounts" | "infra" | "improve";
 
 export interface BuildTask {
   id: string;
   area: BuildArea;
+  feature?: ProductFeatureId;
   title: string;
   detail: string;
   status: "open" | "done";
@@ -127,6 +167,10 @@ export interface CompanyProduct {
   tables: Record<string, ProductRecord[]>;
   sessions: ProductSession[];
   buildTasks: BuildTask[];
+  features: ProductFeatureId[];
+  chats: ProductChatMessage[];
+  assistants: ProductAssistant[];
+  knowledge: KnowledgeArticle[];
   events: ProductEvent[];
   lastHealthAt?: string;
   lastHealthOk?: boolean;

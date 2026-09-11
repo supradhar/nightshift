@@ -131,8 +131,8 @@ export default async function StackPage({ params }: { params: Promise<{ slug: st
       <section className="rounded-2xl border border-border bg-card p-5">
         <h3 className="font-semibold">Build backlog</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          The Engineer ships one of these every cycle. When the list is empty, Nightshift adds the next three improvements.
-          Development does not stop.
+          Research decides what to build next (chatbot, agents, calendar — whatever this idea needs) and queues it. The
+          Engineer ships one task every cycle. When the list is empty, Nightshift refills it. Development does not stop.
         </p>
         <ul className="mt-4 divide-y divide-border text-sm">
           {!product.buildTasks.length && <li className="py-6 text-muted-foreground">Plan will appear on the next provision.</li>}
@@ -143,7 +143,12 @@ export default async function StackPage({ params }: { params: Promise<{ slug: st
                 <p className="font-medium">{t.title}</p>
                 <p className="text-muted-foreground">{t.note || t.detail}</p>
               </div>
-              <span className="text-xs text-muted-foreground">{t.area}</span>
+              <div className="flex shrink-0 flex-col items-end gap-1">
+                <span className="text-xs text-muted-foreground">{t.area}</span>
+                {t.feature ? (
+                  <Badge variant="outline">{t.feature}</Badge>
+                ) : null}
+              </div>
             </li>
           ))}
         </ul>

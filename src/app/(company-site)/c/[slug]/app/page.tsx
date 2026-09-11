@@ -5,6 +5,7 @@ import { nightshift } from "@/lib/nightshift/store";
 import { ensureProvisioned } from "@/lib/nightshift/product/provision";
 import { getProductCustomer } from "@/lib/nightshift/product/auth";
 import { recordTitle } from "@/lib/nightshift/product/spec";
+import { hasFeature, WEEKDAYS } from "@/lib/nightshift/product/features";
 import { ProductAppShell } from "@/components/nightshift/product-app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,11 +27,35 @@ export default async function ProductHomePage({ params }: { params: Promise<{ sl
   if (!spec) notFound();
   const customer = await getProductCustomer(slug);
   const paid = product.orders.filter((o) => o.status === "paid" || o.status === "mock_paid").length;
+  const first = spec.entities[0];
+  const today = WEEKDAYS[new Date().getDay() === 0 ? 6 : new Date().getDay() - 1];
+  const clusterKey = first?.fields.find((f) => /neighborhood|area|tag|channel|queue/.test(f.key))?.key;
+  const ownerKey = first?.fields.find((f) => /driver|owner|who|van/.test(f.key))?.key;
+  const dayKey = first?.fields.find((f) => f.key === "day" || f.type === "date")?.key;
+  const firstRows = first ? product.tables[first.key] ?? [] : [];
+  const dueToday = dayKey ? firstRows.filter((r) => r.fields[dayKey] === today) : [];
+  const load = ownerKey
+    ? [...new Set(firstRows.map((r) => r.fields[ownerKey] || "unassigned"))].map((name) => ({
+        name,
+        n: firstRows.filter((r) => (r.fields[ownerKey] || "unassigned") === name).length,
+      }))
+    : [];
+  const clusters = clusterKey
+    ? [...new Set(firstRows.map((r) => r.fields[clusterKey] || "other"))].map((name) => ({
+        name,
+        n: firstRows.filter((r) => (r.fields[clusterKey] || "other") === name).length,
+      }))
+    : [];
 
   return (
     <ProductAppShell company={company} product={product} customer={customer} title={spec.productTitle}>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Badge>Live</Badge>
+        {(product.features ?? []).map((f) => (
+          <Badge key={f} variant="secondary">
+            {f}
+          </Badge>
+        ))}
         <span className="text-sm text-muted-foreground">{spec.oneLiner}</span>
       </div>
       <p className="mt-4 max-w-2xl text-sm text-muted-foreground">
@@ -59,6 +84,48 @@ export default async function ProductHomePage({ params }: { params: Promise<{ sl
           ${((product.plan.priceCents ?? 0) / 100).toFixed(0)}/mo
         </Button>
       </div>
+
+      {hasFeature(product, "reminders") && first && dayKey ? (
+        <section className="mt-10">
+          <h2 className="font-semibold">Due today ({today})</h2>
+          <ul className="mt-3 grid gap-2">
+            {!dueToday.length && <li className="text-sm text-muted-foreground">Nothing tagged {today}.</li>}
+            {dueToday.slice(0, 8).map((row) => (
+              <li key={row.id} className="rounded-2xl border border-border px-4 py-3 text-sm">
+                {recordTitle(first, row)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {hasFeature(product, "load") && load.length ? (
+        <section className="mt-10">
+          <h2 className="font-semibold">Workload</h2>
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+            {load.map((row) => (
+              <li key={row.name} className="flex justify-between rounded-2xl border border-border px-4 py-3 text-sm">
+                <span>{row.name}</span>
+                <span>{row.n}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {hasFeature(product, "cluster") && clusters.length ? (
+        <section className="mt-10">
+          <h2 className="font-semibold">Grouped</h2>
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+            {clusters.map((row) => (
+              <li key={row.name} className="flex justify-between rounded-2xl border border-border px-4 py-3 text-sm">
+                <span>{row.name}</span>
+                <span>{row.n}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section className="mt-10">
         <h2 className="font-semibold">Recent activity</h2>

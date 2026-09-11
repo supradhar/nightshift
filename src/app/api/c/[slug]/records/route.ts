@@ -1,6 +1,8 @@
 import { nightshift } from "@/lib/nightshift/store";
 import { ensureProvisioned } from "@/lib/nightshift/product/provision";
 import { addRecord, entityByKey, removeRecord, updateRecord } from "@/lib/nightshift/product/spec";
+import { hasFeature } from "@/lib/nightshift/product/features";
+import { productStore } from "@/lib/nightshift/product/store";
 import { redirectTo } from "@/lib/base-url";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +24,22 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
 
   if (action === "delete" && id) {
     await removeRecord(slug, entity.key, id);
+    return redirectTo(back);
+  }
+
+  if (action === "bulk") {
+    if (!hasFeature(product, "bulk") || !entity.statusField) return redirectTo(back);
+    const status = String(fd.get(entity.statusField) ?? "").trim();
+    const allowed = entity.fields.find((f) => f.key === entity.statusField)?.options ?? [];
+    if (!status || (allowed.length && !allowed.includes(status))) return redirectTo(back);
+    const filter = String(fd.get("filter") ?? "");
+    await productStore.update(slug, (p) => {
+      for (const row of p.tables[entity.key] ?? []) {
+        if (filter && row.fields[entity.filterField ?? ""] !== filter) continue;
+        row.fields[entity.statusField!] = status;
+        row.updatedAt = new Date().toISOString();
+      }
+    });
     return redirectTo(back);
   }
 

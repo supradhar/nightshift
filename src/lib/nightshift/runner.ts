@@ -171,13 +171,39 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
     const actions: string[] = [];
     let generated: string | null = null;
     if (agentKey !== "engineer") {
-      generated = await generate({ system: agent.system, prompt: agent.prompt(ctx), maxTokens: 1400 });
+      let prompt = agent.prompt(ctx);
+      if (agentKey === "research" || agentKey === "competitors") {
+        const { productStore } = await import("./product/store");
+        const product = await productStore.get(company.slug);
+        if (product) {
+          const live = (product.features ?? []).join(", ") || "none yet";
+          const open = product.buildTasks
+            .filter((t) => t.status === "open")
+            .slice(0, 12)
+            .map((t) => t.title)
+            .join("; ") || "empty";
+          prompt += `\n\nLive product modules: ${live}.\nOpen Engineer backlog (do not repeat these titles): ${open}.\nPropose 3 NEW development tasks. Prefer a chatbot, agent console, knowledge base, search, calendar or insights if they are not live yet. If those are already queued or live, go deeper (another agent, more articles, suggested replies, CSV, bulk actions, workload).`;
+        }
+      }
+      generated = await generate({ system: agent.system, prompt, maxTokens: 1400 });
       if (generated == null && aiMode() !== "draft") {
         actions.push("The model timed out or failed; used the structured draft so the cycle could continue. Re-run this agent when the API is healthy.");
       }
     }
     let output = generated ?? agent.draft(ctx);
     let summary: string | undefined;
+
+    if (agentKey === "research" || agentKey === "competitors") {
+      const { ensureProvisioned } = await import("./product/provision");
+      await ensureProvisioned(company);
+      const { ingestResearchRoadmap } = await import("./product/roadmap");
+      const queued = await ingestResearchRoadmap(company, output);
+      if (queued.length) {
+        actions.push(
+          `Queued ${queued.length} development task${queued.length === 1 ? "" : "s"} from research: ${queued.map((t) => t.title).join("; ")}.`,
+        );
+      }
+    }
 
     if (agentKey === "engineer") {
       const { ensureProvisioned, stackHealth, recordHealth } = await import("./product/provision");

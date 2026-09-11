@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Company } from "@/lib/nightshift/types";
 import type { CompanyProduct, ProductCustomer } from "@/lib/nightshift/product/types";
+import { hasFeature } from "@/lib/nightshift/product/features";
 import { brandCssVars, inferBrand } from "@/lib/nightshift/product/brand";
 
 export function ProductAppShell({
@@ -43,6 +44,31 @@ export function ProductAppShell({
                 {e.plural}
               </Link>
             ))}
+            {hasFeature(product, "chat") ? (
+              <Link href={`/c/${company.slug}/app/chat`} className="hover:opacity-80">
+                Chat
+              </Link>
+            ) : null}
+            {hasFeature(product, "agents") ? (
+              <Link href={`/c/${company.slug}/app/agents`} className="hover:opacity-80">
+                Agents
+              </Link>
+            ) : null}
+            {hasFeature(product, "knowledge") ? (
+              <Link href={`/c/${company.slug}/app/knowledge`} className="hover:opacity-80">
+                Knowledge
+              </Link>
+            ) : null}
+            {hasFeature(product, "calendar") ? (
+              <Link href={`/c/${company.slug}/app/calendar`} className="hover:opacity-80">
+                Calendar
+              </Link>
+            ) : null}
+            {hasFeature(product, "analytics") ? (
+              <Link href={`/c/${company.slug}/app/insights`} className="hover:opacity-80">
+                Insights
+              </Link>
+            ) : null}
             {printable ? (
               <Link href={`/c/${company.slug}/app/sheet`} className="hover:opacity-80">
                 Print

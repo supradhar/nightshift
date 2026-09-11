@@ -5,6 +5,7 @@ import { nightshift } from "@/lib/nightshift/store";
 import { ensureProvisioned } from "@/lib/nightshift/product/provision";
 import { getProductCustomer } from "@/lib/nightshift/product/auth";
 import { entityByKey, recordTitle } from "@/lib/nightshift/product/spec";
+import { hasFeature } from "@/lib/nightshift/product/features";
 import { ProductAppShell } from "@/components/nightshift/product-app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -39,7 +40,15 @@ export default async function EntityPage({
   if (!entity) notFound();
   const customer = await getProductCustomer(slug);
   const filter = typeof sp.filter === "string" ? sp.filter : "";
-  const rows = (product.tables[entity.key] ?? []).filter((r) => !filter || r.fields[entity.filterField ?? ""] === filter);
+  const q = typeof sp.q === "string" ? sp.q.trim().toLowerCase() : "";
+  const rows = (product.tables[entity.key] ?? []).filter((r) => {
+    if (filter && r.fields[entity.filterField ?? ""] !== filter) return false;
+    if (q) {
+      const blob = `${recordTitle(entity, r)} ${Object.values(r.fields).join(" ")}`.toLowerCase();
+      if (!blob.includes(q)) return false;
+    }
+    return true;
+  });
   const chips = entity.filterField
     ? [...new Set((product.tables[entity.key] ?? []).map((r) => r.fields[entity.filterField!]).filter(Boolean))]
     : [];
@@ -56,6 +65,58 @@ export default async function EntityPage({
           <AlertDescription>Give it a name.</AlertDescription>
         </Alert>
       )}
+      {sp.error === "csv" && (
+        <Alert className="mt-6" variant="destructive">
+          <AlertTitle>Could not import</AlertTitle>
+          <AlertDescription>Use a header row that matches field names, then one record per line.</AlertDescription>
+        </Alert>
+      )}
+
+      {hasFeature(product, "search") ? (
+        <form className="mt-6 flex max-w-md gap-2" action={`/c/${company.slug}/app/${entity.key}`} method="get">
+          {filter ? <input type="hidden" name="filter" value={filter} /> : null}
+          <Input name="q" defaultValue={q} placeholder={`Search ${entity.plural}`} />
+          <Button type="submit" variant="outline">
+            Search
+          </Button>
+        </form>
+      ) : null}
+
+      {hasFeature(product, "csv_export") ? (
+        <p className="mt-4 text-sm">
+          <a className="underline-offset-4 hover:underline" href={`/api/c/${company.slug}/csv?entity=${entity.key}`}>
+            Download CSV
+          </a>
+        </p>
+      ) : null}
+
+      {hasFeature(product, "bulk") && entity.statusField && entity.fields.find((f) => f.key === entity.statusField)?.options ? (
+        <form action={action} method="post" className="mt-4 flex flex-wrap items-end gap-2">
+          <input type="hidden" name="action" value="bulk" />
+          <input type="hidden" name="entity" value={entity.key} />
+          {filter ? <input type="hidden" name="filter" value={filter} /> : null}
+          <input type="hidden" name="next" value={`/c/${company.slug}/app/${entity.key}${filter ? `?filter=${encodeURIComponent(filter)}` : ""}`} />
+          <div className="grid gap-1">
+            <Label htmlFor="bulk-status">Bulk status</Label>
+            <select
+              id="bulk-status"
+              name={entity.statusField}
+              className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
+            >
+              {entity.fields
+                .find((f) => f.key === entity.statusField)!
+                .options!.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <Button type="submit" variant="outline">
+            Update {filter ? "this filter" : "all"}
+          </Button>
+        </form>
+      ) : null}
 
       {chips.length ? (
         <nav className="mt-6 flex flex-wrap gap-2 text-sm">
@@ -156,6 +217,22 @@ export default async function EntityPage({
           <Button type="submit">Add {entity.singular}</Button>
         </div>
       </form>
+
+      {hasFeature(product, "csv_import") ? (
+        <form action={`/api/c/${company.slug}/csv`} method="post" className="mt-10 grid gap-3 rounded-2xl border border-border bg-card p-5">
+          <input type="hidden" name="entity" value={entity.key} />
+          <p className="font-medium">Import CSV</p>
+          <p className="text-sm text-muted-foreground">
+            First line is headers ({entity.fields.map((f) => f.key).join(", ")}). Up to 100 rows.
+          </p>
+          <Textarea name="csv" required rows={6} placeholder={`${entity.fields.map((f) => f.key).join(",")}\n...`} />
+          <div>
+            <Button type="submit" variant="outline">
+              Import
+            </Button>
+          </div>
+        </form>
+      ) : null}
     </ProductAppShell>
   );
 }

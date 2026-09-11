@@ -2,6 +2,7 @@ import { newId } from "@/lib/nightshift/ids";
 import type { Company } from "@/lib/nightshift/types";
 import type { BuildTask, CompanyProduct } from "./types";
 import { productStore } from "./store";
+import { catalogById, featureTask, inferModules } from "./features";
 
 function now() {
   return new Date().toISOString();
@@ -24,23 +25,40 @@ export function initialBuildPlan(company: Pick<Company, "name" | "idea">): Build
   ];
 }
 
-export function replenishBuildPlan(company: Pick<Company, "name" | "idea">, product: CompanyProduct): BuildTask[] {
+function foreverTasks(company: Pick<Company, "name" | "idea">, product: CompanyProduct): BuildTask[] {
   const spec = product.spec;
   const entities = spec?.entities ?? [];
   const done = product.buildTasks.filter((t) => t.status === "done").length;
   const entity = entities[done % Math.max(entities.length, 1)];
   const n = done + 1;
   return [
-    task("improve", `Improve ${entity?.plural ?? "the product"} (cycle ${n})`, `Keep ${company.name} moving: tighter copy, better seed data, or a field operators need.`),
+    task("improve", `Deepen ${entity?.plural ?? "the product"} (cycle ${n})`, `A field, view or seed operators still need for ${company.name}.`),
     task("website", `Refresh the website (cycle ${n})`, "Update headline, proof and pricing so the live site matches the product."),
-    task("design", `Tighten the brand (cycle ${n})`, "Keep color and type consistent across site, app and print."),
   ];
+}
+
+function queueInferred(company: Pick<Company, "name" | "idea">, p: CompanyProduct) {
+  for (const id of inferModules(company)) {
+    if (p.features?.includes(id)) continue;
+    if (p.buildTasks.some((t) => t.feature === id)) continue;
+    const def = catalogById(id);
+    if (def) p.buildTasks.push(featureTask(def, company, p));
+  }
+}
+
+export function replenishBuildPlan(company: Pick<Company, "name" | "idea">, product: CompanyProduct): BuildTask[] {
+  const nextId = inferModules(company).find((id) => !product.features?.includes(id) && !product.buildTasks.some((t) => t.feature === id && t.status === "open"));
+  const def = nextId ? catalogById(nextId) : undefined;
+  if (def && nextId && !product.features.includes(nextId)) return [featureTask(def, company, product)];
+  return foreverTasks(company, product);
 }
 
 export async function ensureBuildPlan(company: Pick<Company, "id" | "slug" | "name" | "idea">) {
   await productStore.update(company.slug, (p) => {
     p.buildTasks ??= [];
+    p.features ??= [];
     if (!p.buildTasks.length) p.buildTasks = initialBuildPlan(company);
+    queueInferred(company, p);
     const open = p.buildTasks.filter((t) => t.status === "open").length;
     if (open === 0) p.buildTasks.push(...replenishBuildPlan(company, p));
   });
