@@ -17,8 +17,10 @@ export function wireLandingHtml(
   out = out.replace(new RegExp(`<!--${MARKER}-->[\\s\\S]*?<!--/${MARKER}-->`, "g"), "");
   const waitlist = `/api/c/${encodeURIComponent(opts.slug)}/waitlist`;
   const checkout = `/c/${encodeURIComponent(opts.slug)}/checkout`;
+  const app = `/c/${encodeURIComponent(opts.slug)}/app`;
   out = out.replace(/href="mailto:[^"]+"/gi, `href="${checkout}"`);
   out = out.replace(/href='#pricing'|href="#pricing"/g, `href="${checkout}"`);
+  out = out.replace(/href='#app'|href="#app"/g, `href="${app}"`);
 
   const banner = opts.underConstruction
     ? `<div style="background:#0f172a;color:#fff;font:600 13px/1.4 ui-sans-serif,system-ui,sans-serif;padding:10px 16px;text-align:center">This product is live for waitlist and checkout while the Engineer finishes the public site.</div>`
@@ -39,7 +41,7 @@ ${banner}
     </label>
     <button type="submit" style="padding:12px 18px;border:0;border-radius:12px;background:#4f46e5;color:#fff;font:600 15px/1.2 inherit;cursor:pointer">Join waitlist</button>
   </form>
-  <p style="margin:14px 0 0;font-size:14px"><a href="${checkout}" style="color:#4f46e5;font-weight:600">Start a paid plan instead →</a></p>
+  <p style="margin:14px 0 0;font-size:14px"><a href="${app}" style="color:#4f46e5;font-weight:600">Open the product →</a> · <a href="${checkout}" style="color:#4f46e5;font-weight:600">Start a paid plan →</a></p>
 </section>
 <!--/${MARKER}-->`;
 

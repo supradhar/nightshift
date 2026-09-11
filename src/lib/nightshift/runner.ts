@@ -104,11 +104,43 @@ function platformFromHeading(heading: string, index: number): SocialPlatform {
   return (["x", "x", "x", "linkedin", "instagram"] as SocialPlatform[])[index] ?? "other";
 }
 
+function stripTags(html: string) {
+  return html
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function scrubScripts(html: string) {
+  return html.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+}
+
+/** Only accept a full HTML document from the model. Fragments and markdown must not overwrite a live site. */
+function extractDocumentHtml(text: string): string | null {
+  let out = text.trim();
+  const fences = [...out.matchAll(/```(?:html)?\s*([\s\S]*?)```/gi)];
+  if (fences.length) {
+    const withDoc = fences.find((f) => /<!doctype\s+html|<html[\s>]/i.test(f[1]));
+    out = (withDoc?.[1] ?? fences[0][1]).trim();
+  }
+  const start = out.search(/<!doctype\s+html|<html[\s>]/i);
+  if (start < 0) return null;
+  out = out.slice(start);
+  const end = out.search(/<\/html>/i);
+  if (end >= 0) out = out.slice(0, end + 7);
+  out = scrubScripts(out);
+  if (!/<html[\s>]/i.test(out) && !/<!doctype/i.test(out)) return null;
+  if (out.length < 400) return null;
+  return out;
+}
+
 function sanitizeHtml(html: string): string {
   let out = html.trim();
   const fence = out.match(/^```(?:html)?\s*([\s\S]*?)```\s*$/i);
   if (fence) out = fence[1].trim();
-  out = out.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+  out = scrubScripts(out);
   if (!/<html[\s>]/i.test(out)) out = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>${out}</body></html>`;
   return out;
 }
@@ -170,17 +202,20 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
   const task = await nightshift.startTask({
     companyId,
     agent: agentKey,
-    title: `${agent.name}: ${agent.document === "website_spec" ? "update landing page" : "cycle work"}`,
+    title: `${agent.name}: ${agent.document === "website_spec" ? "ship product" : "cycle work"}`,
     trigger: opts.trigger,
     credits: opts.charge ? 1 : 0,
   });
 
   try {
     const ctx = await buildContext(company);
-    const generated = await generate({ system: agent.system, prompt: agent.prompt(ctx), maxTokens: agentKey === "engineer" ? 6000 : 2200 });
     const actions: string[] = [];
-    if (generated == null && aiMode() !== "draft") {
-      actions.push("The model timed out or failed; used the structured draft so the cycle could continue. Re-run this agent when the API is healthy.");
+    let generated: string | null = null;
+    if (agentKey !== "engineer") {
+      generated = await generate({ system: agent.system, prompt: agent.prompt(ctx), maxTokens: 2200 });
+      if (generated == null && aiMode() !== "draft") {
+        actions.push("The model timed out or failed; used the structured draft so the cycle could continue. Re-run this agent when the API is healthy.");
+      }
     }
     let output = generated ?? agent.draft(ctx);
     let summary: string | undefined;
@@ -188,23 +223,79 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
     if (agentKey === "engineer") {
       const { ensureProvisioned, publishLanding, stackHealth, recordHealth } = await import("./product/provision");
       const { productStore } = await import("./product/store");
-      const html = sanitizeHtml(output);
+      const { seedWorkIfEmpty, workCopy } = await import("./product/work");
       await ensureProvisioned(company);
-      const wired = await publishLanding(company, html, false);
-      const product = await productStore.get(company.slug);
-      const health = stackHealth(company, product!, wired);
-      await recordHealth(company.slug, health);
-      if (!health.ok) {
-        throw new Error(`Deploy health check failed: ${health.reason ?? "site not taking signups"}`);
-      }
-      await nightshift.mutateCompany(companyId, (c) => {
-        c.websiteHtml = wired;
-        c.websiteUpdatedAt = new Date().toISOString();
-        c.websiteStatus = "live";
+      await seedWorkIfEmpty(company);
+      const existingLanding = (await productStore.readLanding(company.slug)) || company.websiteHtml || "";
+      const liveText = existingLanding ? stripTags(existingLanding).slice(0, 1600) : "";
+      const first = await generate({
+        system: agent.system,
+        prompt:
+          agent.prompt(ctx) +
+          (liveText
+            ? `\n\nCurrent live page (improve this; do not revert to a generic overnight-run template):\n${liveText}`
+            : ""),
+        maxTokens: 3500,
+        timeoutMs: 110_000,
+        temperature: 0.55,
       });
-      actions.push(`Deployed ${company.slug} to /c/${company.slug} (waitlist + checkout wired). Health check passed.`);
-      summary = `Rebuilt the product site and passed the deploy checkpoint (${health.waitlist} waitlist, ${health.customers} customers).`;
-      output = `# Product deployed\n\nThe Engineer published a new version and Nightshift ran the provision checkpoint (write files → company database → health check).\n\n- Public site: \`/c/${company.slug}\`\n- Checkout: \`/c/${company.slug}/checkout\`\n- Admin: \`/c/${company.slug}/admin\`\n- Size: ${(wired.length / 1024).toFixed(1)} KB\n- Waitlist form posts to this server (not a dead mailto)\n- Health: ${health.waitlist} waitlist, ${health.customers} customers, ${health.orders} orders\n\nDownload the repo ZIP from the Stack tab if you want to host this elsewhere. Nightshift does not take a cut of company revenue.`;
+      let html = first ? extractDocumentHtml(first) : null;
+      if (!html && aiMode() !== "draft") {
+        const retry = await generate({
+          system: agent.system,
+          prompt: `Company: ${company.name}\nIdea: ${company.idea.slice(0, 1500)}\nCustomer: ${company.targetCustomer || "the people this is for"}\nPrice: monthly plan on /c/${company.slug}/checkout\nWorking product: /c/${company.slug}/app\n\nOutput a complete HTML5 landing page (doctype, html, head with a <style> tag, body). Specific headline for this idea. Hero CTA to #join plus a link to /c/${company.slug}/app labelled Open the product. Problem, three how-it-works steps, pricing, 4 FAQ, footer. No scripts, no markdown fences.`,
+          maxTokens: 2800,
+          timeoutMs: 90_000,
+          temperature: 0.4,
+        });
+        html = retry ? extractDocumentHtml(retry) : null;
+        if (html) actions.push("First model call failed; published the retry.");
+      }
+
+      const copy = workCopy(company.idea, company.name);
+      const productAfter = (await productStore.get(company.slug))!;
+      const openN = productAfter.workItems.filter((w) => w.status === "open").length;
+      const doneN = productAfter.workItems.filter((w) => w.status === "done").length;
+      const liveLine = `${company.name}'s ${copy.productTitle} is now live at /c/${company.slug}/app with seeded ${copy.plural} (${openN} ${copy.openNoun}, ${doneN} ${copy.doneNoun}).`;
+
+      const hasLive = Boolean(existingLanding && existingLanding.length > 200);
+      if (!html) {
+        if (hasLive) {
+          actions.push(
+            aiMode() === "draft"
+              ? `Draft mode: left the marketing site unchanged. ${liveLine}`
+              : `The model did not return a full HTML document in time. Left the marketing site unchanged instead of overwriting it with a template.`,
+          );
+          actions.push(liveLine);
+          summary = liveLine;
+          output = `# ${copy.productTitle} is live\n\n${liveLine}\n\n- Dashboard: \`/c/${company.slug}/app\`\n- Marketing site (unchanged): \`/c/${company.slug}\`\n- Checkout: \`/c/${company.slug}/checkout\`\n\nThe dashboard does not depend on the model. Re-run Engineer to refresh the marketing page when the API is healthy.`;
+          await nightshift.mutateCompany(companyId, (c) => {
+            c.websiteStatus = "live";
+          });
+        } else {
+          html = sanitizeHtml(agent.draft(ctx));
+          actions.push("First deploy used the structured landing template because the model did not return HTML.");
+        }
+      }
+
+      if (html) {
+        const wired = await publishLanding(company, html, false);
+        const product = await productStore.get(company.slug);
+        const health = stackHealth(company, product!, wired);
+        await recordHealth(company.slug, health);
+        if (!health.ok) {
+          throw new Error(`Deploy health check failed: ${health.reason ?? "site not taking signups"}`);
+        }
+        await nightshift.mutateCompany(companyId, (c) => {
+          c.websiteHtml = wired;
+          c.websiteUpdatedAt = new Date().toISOString();
+          c.websiteStatus = "live";
+        });
+        actions.push(liveLine);
+        actions.push(`Marketing site published at /c/${company.slug}. Health check passed.`);
+        summary = liveLine;
+        output = `# ${copy.productTitle} is live\n\n${liveLine}\n\n- Dashboard: \`/c/${company.slug}/app\`\n- Marketing site: \`/c/${company.slug}\`\n- Checkout: \`/c/${company.slug}/checkout\`\n- Admin: \`/c/${company.slug}/admin\`\n- Size: ${(wired.length / 1024).toFixed(1)} KB\n- Waitlist form posts to this server (not a dead mailto)\n- Health: ${health.waitlist} waitlist, ${health.customers} customers, ${health.orders} orders\n\nDownload the repo ZIP from the Stack tab if you want to host this elsewhere. Nightshift does not take a cut of company revenue.`;
+      }
     }
 
     if (agentKey === "social") {

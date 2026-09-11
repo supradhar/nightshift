@@ -34,6 +34,16 @@ export interface ProductEvent {
   createdAt: string;
 }
 
+export interface WorkItem {
+  id: string;
+  title: string;
+  detail: string;
+  status: "open" | "done";
+  label?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface CompanyPlan {
   name: string;
   priceCents: number;
@@ -48,6 +58,7 @@ export interface CompanyProduct {
   waitlist: WaitlistSignup[];
   customers: ProductCustomer[];
   orders: ProductOrder[];
+  workItems: WorkItem[];
   events: ProductEvent[];
   lastHealthAt?: string;
   lastHealthOk?: boolean;

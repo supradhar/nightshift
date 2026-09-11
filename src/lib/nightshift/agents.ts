@@ -32,24 +32,29 @@ const BASE_SYSTEM =
   "Use Markdown with a single top-level '# Title' line, then short sections with '##' headings, bullet lists and numbered steps. " +
   "Never invent real customer names, statistics, or quotes; label assumptions as assumptions. Be specific to the company brief.";
 
-function brief(ctx: AgentContext): string {
+function brief(ctx: AgentContext, kind: "full" | "compact" = "full"): string {
   const c = ctx.company;
+  const ideaMax = kind === "compact" ? 2500 : 8000;
+  const descMax = kind === "compact" ? 1200 : 4000;
+  const docChars = kind === "compact" ? 700 : 1000;
   const docs = ctx.docs
-    .slice(0, 6)
-    .map((d) => `### ${DOCUMENT_LABELS[d.kind]} (${d.createdAt.slice(0, 10)})\n${d.content.slice(0, 1800)}`)
+    .filter((d) => d.kind !== "website_spec")
+    .slice(0, kind === "compact" ? 3 : 4)
+    .map((d) => `### ${DOCUMENT_LABELS[d.kind]} (${d.createdAt.slice(0, 10)})\n${d.content.slice(0, docChars)}`)
     .join("\n\n");
   const uploads = (c.briefFiles ?? [])
-    .slice(0, 12)
-    .map((f) => `### Uploaded file: ${f.name}\n${f.text.slice(0, 16_000)}`)
+    .slice(0, kind === "compact" ? 2 : 6)
+    .map((f) => `### Uploaded file: ${f.name}\n${f.text.slice(0, kind === "compact" ? 2000 : 6000)}`)
     .join("\n\n");
   return [
     `Company: ${c.name}`,
-    `Idea:\n${c.idea.slice(0, 80_000)}`,
-    c.description && `Description:\n${c.description.slice(0, 40_000)}`,
+    `Idea:\n${c.idea.slice(0, ideaMax)}`,
+    c.description && `Description:\n${c.description.slice(0, descMax)}`,
     c.targetCustomer && `Target customer: ${c.targetCustomer}`,
     `Stage: ${c.status}; website: ${c.websiteStatus}${c.externalUrl ? ` (${c.externalUrl})` : ""}`,
+    `Public product: /c/${c.slug} (marketing) and /c/${c.slug}/app (working product).`,
     `Today: ${ctx.dateLabel}`,
-    ctx.recent.length ? `Recent activity:\n- ${ctx.recent.slice(0, 8).join("\n- ")}` : "",
+    ctx.recent.length ? `Recent activity:\n- ${ctx.recent.slice(0, 6).join("\n- ")}` : "",
     uploads ? `Founder-uploaded documents (treat as source of truth; do not contradict them):\n\n${uploads}` : "",
     docs ? `Existing agent documents:\n\n${docs}` : "No agent documents exist yet.",
   ]
@@ -505,14 +510,14 @@ ${c.ledger.length ? "" : "- The ledger is empty. Log every subscription, domain,
     key: "engineer",
     name: "Engineer",
     role: "Builder",
-    description: "Deploys your live product: landing page, waitlist, checkout and company database at /c/<slug>.",
+    description: "Ships the live dashboard at /c/<slug>/app (seeded records, filters) and a marketing page at /c/<slug>.",
     schedule: "Each cycle",
     credits: 1,
     document: "website_spec",
     system:
       "You are a senior front-end engineer and conversion copywriter. Output ONLY a complete, valid, self-contained HTML5 document: inline CSS in a <style> tag, no external scripts, no <script> tags, no external images (use CSS shapes, gradients and emoji instead). Mobile-first, accessible, fast. Do not wrap the output in Markdown fences.",
     prompt: (ctx) =>
-      `${brief(ctx)}\n\nBuild the marketing landing page for ${ctx.company.name}. The platform already provisions database, waitlist, checkout and admin — do not invent fake forms. Sections: hero with a specific headline and a single call to action linking to #join or #pricing, the problem, how it works in three steps, benefits, pricing (a simple monthly plan), FAQ (4 items), footer. Use the offer and positioning from the documents. Modern, clean, high contrast, generous spacing, system font stack.`,
+      `${brief(ctx, "compact")}\n\nRewrite the marketing landing page for ${ctx.company.name} as a complete HTML5 document. The working product already lives at /c/${ctx.company.slug}/app — include a prominent "Open the product" link to that path (relative). Waitlist and checkout are wired by the platform; do not invent fake forms or mailto. Sections: hero with a specific headline (not a generic overnight-run template), one CTA to #join, Open the product, the problem, how it works in three steps that match THIS idea, benefits, pricing, FAQ (4 items), footer. Use the offer and positioning from the documents. Modern, clean, high contrast, generous spacing, system font stack.`,
     draft: (ctx) => landingPageHtml(ctx.company),
   },
 ];
@@ -562,13 +567,13 @@ export function landingPageHtml(c: Company): string {
 </head>
 <body>
 <div class="wrap">
-  <header><div class="logo"><span></span>${name}</div><a class="btn ghost" href="#pricing">Pricing</a></header>
+  <header><div class="logo"><span></span>${name}</div><div><a class="btn ghost" href="#pricing">Pricing</a> <a class="btn" href="#app">Open the product</a></div></header>
   <section class="hero">
     <div>
       <span class="pill">For ${customer}</span>
       <h1>${idea}. Done while you sleep.</h1>
       <p class="lead">${description}</p>
-      <p><a class="btn" href="#join">Join waitlist</a> &nbsp; <a class="btn ghost" href="#how">See how it works</a></p>
+      <p><a class="btn" href="#join">Join waitlist</a> &nbsp; <a class="btn ghost" href="#app">Open the product</a></p>
       <p style="color:var(--muted);font-size:14px">Set up in ten minutes. Cancel any time.</p>
     </div>
     <div class="card"><div class="mock">

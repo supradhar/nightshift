@@ -32,6 +32,7 @@ function emptyProduct(company: Pick<Company, "id" | "slug" | "name">): CompanyPr
     waitlist: [],
     customers: [],
     orders: [],
+    workItems: [],
     events: [],
   };
 }
@@ -41,6 +42,7 @@ function hydrate(p: CompanyProduct): CompanyProduct {
   p.waitlist ??= [];
   p.customers ??= [];
   p.orders ??= [];
+  p.workItems ??= [];
   p.events ??= [];
   return p;
 }
@@ -113,6 +115,7 @@ export const productStore = {
       if (data.events.length > 400) data.events = data.events.slice(0, 400);
       if (data.waitlist.length > 2000) data.waitlist = data.waitlist.slice(0, 2000);
       if (data.orders.length > 2000) data.orders = data.orders.slice(0, 2000);
+      if (data.workItems.length > 500) data.workItems = data.workItems.slice(0, 500);
       await writeRaw(slug);
       return result;
     };

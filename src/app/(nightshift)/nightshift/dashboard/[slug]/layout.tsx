@@ -29,6 +29,10 @@ export default async function CompanyLayout({ children, params }: { children: Re
           <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{company.idea}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" render={<a href={`/c/${company.slug}/app`} target="_blank" rel="noreferrer noopener" />}>
+            <ExternalLinkIcon data-icon="inline-start" />
+            Open dashboard
+          </Button>
           <Button variant="outline" render={<a href={siteHref} target="_blank" rel="noreferrer noopener" />}>
             <ExternalLinkIcon data-icon="inline-start" />
             View website

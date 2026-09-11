@@ -41,8 +41,11 @@ export default async function SuccessPage({
             }`
           : `Thanks for trying ${company.name}.`}
       </p>
-      <div className="mt-8">
-        <Button render={<Link href={`/c/${company.slug}`} />}>Back to the site</Button>
+      <div className="mt-8 flex flex-wrap gap-3">
+        <Button render={<Link href={`/c/${company.slug}/app`} />}>Open the product</Button>
+        <Button variant="outline" render={<Link href={`/c/${company.slug}`} />}>
+          Back to the site
+        </Button>
       </div>
     </ProductShell>
   );

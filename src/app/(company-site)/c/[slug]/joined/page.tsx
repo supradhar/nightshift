@@ -23,6 +23,9 @@ export default async function JoinedPage({ params }: { params: Promise<{ slug: s
       </p>
       <div className="mt-8 flex flex-wrap gap-3">
         <Button render={<Link href={`/c/${company.slug}/checkout`} />}>Start a paid plan</Button>
+        <Button variant="outline" render={<Link href={`/c/${company.slug}/app`} />}>
+          Open the product
+        </Button>
         <Button variant="outline" render={<Link href={`/c/${company.slug}`} />}>
           Back to the site
         </Button>

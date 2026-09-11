@@ -7,16 +7,19 @@ export function ProductShell({
   product,
   title,
   children,
+  wide,
 }: {
   company: Company;
   product?: CompanyProduct;
   title: string;
   children: React.ReactNode;
+  wide?: boolean;
 }) {
+  const width = wide ? "max-w-4xl" : "max-w-3xl";
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="border-b border-border">
-        <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between px-4">
+        <div className={`mx-auto flex h-14 w-full ${width} items-center justify-between px-4`}>
           <Link href={`/c/${company.slug}`} className="font-semibold tracking-tight">
             {company.name}
           </Link>
@@ -24,13 +27,16 @@ export function ProductShell({
             <Link href={`/c/${company.slug}`} className="hover:text-foreground">
               Site
             </Link>
+            <Link href={`/c/${company.slug}/app`} className="hover:text-foreground">
+              Dashboard
+            </Link>
             <Link href={`/c/${company.slug}/checkout`} className="hover:text-foreground">
               {product ? `$${(product.plan.priceCents / 100).toFixed(0)}/mo` : "Pricing"}
             </Link>
           </nav>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-3xl px-4 py-12">
+      <main className={`mx-auto w-full ${width} px-4 py-12`}>
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
         {children}
       </main>

@@ -95,8 +95,8 @@ export default async function CompanyOverview({
           icon={GlobeIcon}
           label="Website"
           value={WEBSITE_LABELS[company.websiteStatus]}
-          hint={company.websiteUpdatedAt ? `Updated ${relativeTime(company.websiteUpdatedAt)}` : "Live at /c/" + company.slug}
-          href={`/c/${company.slug}`}
+          hint={`Dashboard /c/${company.slug}/app`}
+          href={`/c/${company.slug}/app`}
           external
         />
         <Stat

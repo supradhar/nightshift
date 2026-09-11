@@ -38,6 +38,10 @@ export default async function StackPage({ params }: { params: Promise<{ slug: st
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button variant="outline" render={<a href={`/c/${company.slug}/app`} target="_blank" rel="noreferrer noopener" />}>
+            <ExternalLinkIcon data-icon="inline-start" />
+            Open dashboard
+          </Button>
           <Button variant="outline" render={<a href={`/c/${company.slug}`} target="_blank" rel="noreferrer noopener" />}>
             <ExternalLinkIcon data-icon="inline-start" />
             Open site
