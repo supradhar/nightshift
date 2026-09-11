@@ -25,6 +25,44 @@ export interface WorkCopy {
 
 export function workCopy(idea: string, name = ""): WorkCopy {
   const t = `${idea} ${name}`.toLowerCase();
+  if (/\b(ai agents?|agent platform|multi-?agent|autonomous agents?|orchestrat|agent builder|agentic)\b/.test(t)) {
+    return {
+      kind: "jobs",
+      singular: "run",
+      plural: "runs",
+      add: "Log a run",
+      empty: "No runs in this view.",
+      titlePlaceholder: "Playbook or request",
+      detailPlaceholder: "What the agent should do",
+      titleLabel: "Run",
+      detailLabel: "Notes",
+      labelLabel: "Status",
+      labelPlaceholder: "queued",
+      productTitle: "AI agent platform",
+      productBlurb: "Playbooks, tools and runs — the live console, not a mock.",
+      openNoun: "queued",
+      doneNoun: "done",
+    };
+  }
+  if (/\b(chatbots?|chat bot|assistant|copilot|conversational)\b/.test(t)) {
+    return {
+      kind: "jobs",
+      singular: "thread",
+      plural: "threads",
+      add: "Add a thread",
+      empty: "No threads in this view.",
+      titlePlaceholder: "What they asked",
+      detailPlaceholder: "Channel and status",
+      titleLabel: "Subject",
+      detailLabel: "Notes",
+      labelLabel: "Channel",
+      labelPlaceholder: "web",
+      productTitle: "AI chatbot",
+      productBlurb: "Threads and knowledge articles — the live product, not a mock.",
+      openNoun: "open",
+      doneNoun: "resolved",
+    };
+  }
   if (/\b(incident|sre|uptime|on-?call|pager|reliability|observab|outage|health check|service health)\b/.test(t)) {
     return {
       kind: "incidents",
