@@ -62,36 +62,75 @@ function uniqSources(rows: ResearchSource[]) {
   return out;
 }
 
-async function searchDuckDuckGo(query: string): Promise<ResearchSource[]> {
+async function searchDuckDuckGoHtml(query: string): Promise<ResearchSource[]> {
   const html = await fetchText(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, 9000);
+  if (/anomaly-modal/i.test(html)) return [];
   const rows: ResearchSource[] = [];
-  const re = /<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?<a[^>]+class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/a>/gi;
+  const re = /<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(html))) {
     let href = decode(m[1]);
     const uddg = href.match(/uddg=([^&]+)/);
     if (uddg) href = decodeURIComponent(uddg[1]);
-    rows.push({ url: href, title: stripTags(m[2]), snippet: stripTags(m[3]) });
+    rows.push({ url: href, title: stripTags(m[2]), snippet: "" });
   }
-  if (!rows.length) {
-    const loose = /<a[^>]+href="(https?:\/\/[^"]+)"[^>]*class="[^"]*result__a[^"]*"[^>]*>([\s\S]*?)<\/a>/gi;
-    while ((m = loose.exec(html))) {
-      rows.push({ url: decode(m[1]), title: stripTags(m[2]), snippet: "" });
-    }
+  return uniqSources(rows);
+}
+
+async function searchDuckDuckGoInstant(query: string): Promise<ResearchSource[]> {
+  const raw = await fetchText(`https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_html=1&skip_disambig=1`, 8000);
+  const j = JSON.parse(raw) as {
+    AbstractURL?: string;
+    AbstractText?: string;
+    Heading?: string;
+    RelatedTopics?: Array<{ FirstURL?: string; Text?: string }>;
+    Results?: Array<{ FirstURL?: string; Text?: string }>;
+  };
+  const rows: ResearchSource[] = [];
+  if (j.AbstractURL) rows.push({ url: j.AbstractURL, title: j.Heading || query, snippet: j.AbstractText || "" });
+  for (const t of [...(j.Results ?? []), ...(j.RelatedTopics ?? [])].slice(0, 6)) {
+    if (t.FirstURL) rows.push({ url: t.FirstURL, title: (t.Text || query).slice(0, 120), snippet: t.Text || "" });
   }
   return uniqSources(rows);
 }
 
 async function searchWikipedia(query: string): Promise<ResearchSource[]> {
   const raw = await fetchText(
-    `https://en.wikipedia.org/w/api.php?action=opensearch&limit=4&namespace=0&format=json&origin=*&search=${encodeURIComponent(query)}`,
+    `https://en.wikipedia.org/w/api.php?action=query&list=search&utf8=1&format=json&origin=*&srlimit=5&srsearch=${encodeURIComponent(query)}`,
     8000,
   );
-  const parsed = JSON.parse(raw) as [string, string[], string[], string[]];
-  const titles = parsed[1] ?? [];
-  const snippets = parsed[2] ?? [];
-  const urls = parsed[3] ?? [];
-  return uniqSources(titles.map((title, i) => ({ url: urls[i] ?? "", title, snippet: snippets[i] ?? "" })));
+  const parsed = JSON.parse(raw) as { query?: { search?: Array<{ title: string; snippet: string }> } };
+  return uniqSources(
+    (parsed.query?.search ?? []).map((hit) => ({
+      url: `https://en.wikipedia.org/wiki/${encodeURIComponent(hit.title.replace(/ /g, "_"))}`,
+      title: hit.title,
+      snippet: stripTags(hit.snippet),
+    })),
+  );
+}
+
+async function searchReddit(query: string): Promise<ResearchSource[]> {
+  const raw = await fetchText(`https://www.reddit.com/search.json?q=${encodeURIComponent(query)}&limit=5&sort=relevance`, 8000);
+  const parsed = JSON.parse(raw) as { data?: { children?: Array<{ data?: { title?: string; permalink?: string; selftext?: string } }> } };
+  return uniqSources(
+    (parsed.data?.children ?? []).map((c) => ({
+      url: `https://www.reddit.com${c.data?.permalink ?? ""}`,
+      title: c.data?.title || "Reddit",
+      snippet: (c.data?.selftext || "").slice(0, 400),
+    })),
+  );
+}
+
+async function searchHn(query: string): Promise<ResearchSource[]> {
+  const raw = await fetchText(`https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(query)}&tags=story&hitsPerPage=4`, 8000);
+  const parsed = JSON.parse(raw) as { hits?: Array<{ title?: string; url?: string; story_text?: string; objectID?: string }> };
+  return uniqSources(
+    (parsed.hits ?? []).map((h) => ({
+      url: h.url || `https://news.ycombinator.com/item?id=${h.objectID}`,
+      title: h.title || "HN",
+      snippet: (h.story_text || "").slice(0, 400),
+    })),
+  );
 }
 
 async function enrich(source: ResearchSource): Promise<ResearchSource> {
@@ -117,7 +156,14 @@ export async function liveResearch(company: { name: string; idea: string; target
   const focus = kind === "competitors" ? "competitors alternatives pricing reviews" : "market customers pricing software";
   const query = `${company.name} ${company.idea.slice(0, 120)} ${company.targetCustomer ?? ""} ${focus}`.replace(/\s+/g, " ").trim();
   const found: ResearchSource[] = [];
-  const jobs = await Promise.allSettled([searchDuckDuckGo(query), searchWikipedia(`${company.idea.slice(0, 80)} ${company.targetCustomer ?? ""}`)]);
+  const jobs = await Promise.allSettled([
+    searchDuckDuckGoHtml(query),
+    searchDuckDuckGoInstant(query),
+    searchWikipedia(query),
+    searchWikipedia(`${company.idea.slice(0, 60)} ${company.targetCustomer ?? ""}`),
+    searchReddit(query),
+    searchHn(query),
+  ]);
   for (const job of jobs) {
     if (job.status === "fulfilled") found.push(...job.value);
   }
