@@ -48,7 +48,7 @@ export default async function EntityPage({
   return (
     <ProductAppShell company={company} product={product} customer={customer} title={entity.plural.charAt(0).toUpperCase() + entity.plural.slice(1)}>
       <p className="mt-2 text-sm text-muted-foreground">
-        {entity.plural} are a first-class part of {spec.productTitle}. Add, filter and update them here.
+        {entity.plural.charAt(0).toUpperCase() + entity.plural.slice(1)} are a first-class part of {spec.productTitle}. Add, filter and update them here.
       </p>
       {sp.error === "title" && (
         <Alert className="mt-6" variant="destructive">
