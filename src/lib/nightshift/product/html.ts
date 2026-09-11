@@ -11,6 +11,7 @@ export function wireLandingHtml(
     slug: string;
     companyName: string;
     underConstruction?: boolean;
+    brand?: { primary: string };
   },
 ): string {
   let out = html.trim();
@@ -18,6 +19,7 @@ export function wireLandingHtml(
   const waitlist = `/api/c/${encodeURIComponent(opts.slug)}/waitlist`;
   const checkout = `/c/${encodeURIComponent(opts.slug)}/checkout`;
   const app = `/c/${encodeURIComponent(opts.slug)}/app`;
+  const brand = opts.brand?.primary ?? "#4f46e5";
   out = out.replace(/href="mailto:[^"]+"/gi, `href="${checkout}"`);
   out = out.replace(/href='#pricing'|href="#pricing"/g, `href="${checkout}"`);
   out = out.replace(/href='#app'|href="#app"/g, `href="${app}"`);
@@ -39,9 +41,9 @@ ${banner}
     <label style="display:grid;gap:4px;font-size:14px">Email
       <input name="email" type="email" required autocomplete="email" style="padding:12px 14px;border:1px solid #e2e8f0;border-radius:12px;font:inherit">
     </label>
-    <button type="submit" style="padding:12px 18px;border:0;border-radius:12px;background:#4f46e5;color:#fff;font:600 15px/1.2 inherit;cursor:pointer">Join waitlist</button>
+    <button type="submit" style="padding:12px 18px;border:0;border-radius:12px;background:${brand};color:#fff;font:600 15px/1.2 inherit;cursor:pointer">Join waitlist</button>
   </form>
-  <p style="margin:14px 0 0;font-size:14px"><a href="${app}" style="color:#4f46e5;font-weight:600">Open the product →</a> · <a href="${checkout}" style="color:#4f46e5;font-weight:600">Start a paid plan →</a></p>
+  <p style="margin:14px 0 0;font-size:14px"><a href="${app}" style="color:${brand};font-weight:600">Open the product →</a> · <a href="${checkout}" style="color:${brand};font-weight:600">Start a paid plan →</a></p>
 </section>
 <!--/${MARKER}-->`;
 

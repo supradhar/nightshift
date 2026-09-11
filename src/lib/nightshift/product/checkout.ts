@@ -2,6 +2,7 @@ import { getBaseUrl } from "@/lib/base-url";
 import { stripeSecretConfigured } from "@/lib/nightshift/billing";
 import { nightshift } from "@/lib/nightshift/store";
 import { newId } from "@/lib/nightshift/ids";
+import { hashPassword } from "@/lib/reviews/auth";
 import { createPendingOrder, markOrderPaid, productStore } from "./store";
 import type { Company } from "@/lib/nightshift/types";
 import type { CompanyProduct } from "./types";
@@ -36,7 +37,7 @@ export async function fulfillPaidOrder(company: Company, orderId: string, status
 export async function startCheckout(
   company: Company,
   product: CompanyProduct,
-  input: { email: string; name?: string },
+  input: { email: string; name?: string; password?: string },
 ): Promise<{ url: string } | { error: string }> {
   const order = await createPendingOrder(company.slug, {
     email: input.email,
@@ -48,6 +49,12 @@ export async function startCheckout(
   if (productPaymentsMode() === "mock") {
     const paid = await fulfillPaidOrder(company, order.id, "mock_paid");
     if ("error" in paid) return paid;
+    if (input.password && input.password.trim().length >= 8) {
+      await productStore.update(company.slug, (p) => {
+        const customer = p.customers.find((c) => c.email === order.email);
+        if (customer && !customer.passwordHash) customer.passwordHash = hashPassword(input.password!);
+      });
+    }
     return { url: `/c/${company.slug}/success?order=${order.id}` };
   }
 

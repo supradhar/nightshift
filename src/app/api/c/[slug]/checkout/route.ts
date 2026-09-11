@@ -15,10 +15,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
   const fd = await req.formData();
   const email = String(fd.get("email") ?? "");
   const name = String(fd.get("name") ?? "");
+  const password = String(fd.get("password") ?? "");
   if (!isValidEmail(email)) {
     return redirectTo(`/c/${slug}/checkout?error=email`);
   }
-  const result = await startCheckout(company, product, { email, name });
+  const result = await startCheckout(company, product, { email, name, password: password.trim() || undefined });
   if ("error" in result) {
     return redirectTo(`/c/${slug}/checkout?error=pay`);
   }

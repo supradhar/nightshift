@@ -10,16 +10,16 @@ One Next.js app, three products, built to run at zero cost by one person:
 
 1. Sign up at `/signup?next=/nightshift/dashboard/new`, or log in and open `/nightshift`.
 2. Create a company: name, idea, target customer, timezone. Auto-run 24/7 is on by default (hourly, every 4 hours, or once a night are optional). Saving **provisions the stack** before agents run.
-3. The public product is live at `/c/<slug>` (marketing site + waitlist) and the working app at `/c/<slug>/app`. Checkout is `/c/<slug>/checkout`. The first cycle then writes mission, research, competitors, content, outreach, support, finance, a deployed site (health-checked), then your first morning plan. Open the **Stack** tab for hosting, database, source ZIP, email identity, payments and admin.
+3. The public product is live at `/c/<slug>` (marketing site + waitlist) and the working app at `/c/<slug>/app`. Checkout is `/c/<slug>/checkout`. Login is `/c/<slug>/login`. The Engineer turns the idea into a **product spec, schema, brand, website and working screens**, then takes **one task from a never-empty backlog** every cycle. Open the **Stack** tab for hosting, database, source ZIP, email identity, payments, admin and the live build plan.
 4. Feed the agents real inputs in **Workspace**: waitlist signups from the public site are emailed immediately (Waitlist 1, then follow-ups), paste extra leads (Outreach sends the cold sequence — Resend, SMTP, or the in-app Sent folder), paste customer messages (Support drafts replies at once), log revenue and expenses (Finance reports on them). Checkout also writes revenue to the ledger. Nightshift does **not** scrape or invent stranger emails.
-5. Auto 24/7 starts the next cycle about 15 minutes after the last one finishes (while the server is up). From 18:00 the CEO writes the evening summary (at the end of a cycle if that hour was missed, and on the next minute tick otherwise). Engineer asks the model for a short HTML page (low `max_tokens` so a low-credit OpenRouter key still works). If the model still fails, the live site is left unchanged instead of being overwritten with a template. Other agents fall back to a structured draft after ~110 seconds. Run any agent, or the whole cycle, on demand. Turn auto-run off in Settings if you only want the button.
+5. Auto 24/7 starts the next cycle about 15 minutes after the last one finishes (while the server is up). From 18:00 the CEO writes the evening summary (at the end of a cycle if that hour was missed, and on the next minute tick otherwise). Engineer executes the next open build-plan task (spec → schema → brand → website → app → accounts → infra, then improvements forever). Other agents fall back to a structured draft after ~110 seconds. Run any agent, or the whole cycle, on demand. Turn auto-run off in Settings if you only want the button.
 
 **Company stack (the Polsia piece).** Polsia's product thesis is "provision everything, ask nothing": GitHub, Neon, Render, Postmark, Stripe, a `*.polsia.app` URL. Nightshift does the same job without locking you into someone else's cloud accounts:
 
 | Resource | What you get |
 | --- | --- |
 | Hosting | This server, public URL `/c/<slug>` (working product `/c/<slug>/app`; legacy `/nightshift/site/<slug>` redirects here) |
-| Database | Per-company file under `data/apps/<slug>/` (waitlist, customers, orders, jobs) |
+| Database | Per-company file under `data/apps/<slug>/` (waitlist, customers, orders, spec-driven tables, `schema.sql` + `seed.sql`) |
 | Source | Downloadable ZIP (landing HTML, `schema.sql`, README) — you own it |
 | Email | Outbox, or your Resend / SMTP (Resend is the free Postmark equivalent). From-name is the company. Inbound is Workspace |
 | Payments | Mock checkout for testing, or Stripe Checkout with `STRIPE_SECRET_KEY`. **0% platform take** |
@@ -31,7 +31,7 @@ We do **not** create Render/Neon/GitHub cloud projects on your behalf (those nee
 
 **Models.** Set `AI_API_KEY` + `AI_BASE_URL` + `AI_MODEL` for any OpenAI-compatible API. Default on OpenRouter is the free `poolside/laguna-s-2.1:free` (HTML + research both worked in live tests); if that is rate-limited the client tries Nemotron Nano and `openrouter/free`. Groq and Gemini have their own free tiers with higher daily limits; Ollama runs locally with no key. Paid `openai/gpt-4o-mini` on an empty OpenRouter wallet returns 402 and is skipped. With nothing set, agents run in draft mode.
 
-**Side effects.** Creating a company provisions `/c/<slug>` with waitlist, checkout and a working app at `/c/<slug>/app`. Engineer deploys a new marketing page only if the model returns a full HTML document and the health check passes; timeouts no longer overwrite a live site with the starter template. Waitlist joiners get a welcome email immediately; outreach emails up to 8 new leads per run (Resend, SMTP, or Sent). Social publishes to Workspace and optionally a webhook. Ad Manager launches campaigns in Workspace (pause/copy/export; optional ads webhook). Morning plans go to Sent and to email when delivery is connected.
+**Side effects.** Creating a company provisions `/c/<slug>` with waitlist, checkout, customer login and a working app at `/c/<slug>/app` built from the idea (entities, seed data, brand). Engineer ships one backlog item per cycle and refills the plan when it empties. Waitlist joiners get a welcome email immediately; outreach emails up to 8 new leads per run (Resend, SMTP, or Sent). Social publishes to Workspace and optionally a webhook. Ad Manager launches campaigns in Workspace (pause/copy/export; optional ads webhook). Morning plans go to Sent and to email when delivery is connected.
 
 Set `PRIMARY_PRODUCT=nightshift` to serve the Nightshift landing page at `/`.
 

@@ -83,7 +83,7 @@ export const AGENTS: AgentDefinition[] = [
     document: "mission",
     system: BASE_SYSTEM + " You are the founding CEO: decisive, honest about risk, focused on getting to the first paying customers.",
     prompt: (ctx) =>
-      `${brief(ctx)}\n\nWrite (or, if one exists, revise) the mission & strategy document. Include: one-paragraph mission, the customer and the pain, the offer and price, the wedge (why now, why this works), the 30-day goal, the 3 most important metrics, the top risks and how to reduce them, and the team plan (which agents own which stream). Keep it under 700 words.`,
+      `${brief(ctx)}\n\nWrite (or, if one exists, revise) the mission & strategy document. Include: one-paragraph mission, the customer and the pain, the offer and price, the wedge (why now, why this works), the 30-day goal, the 3 most important metrics, the top risks and how to reduce them, and the team plan (which agents own which stream). The Engineer turns the idea into a complete product (schema, brand, website, working app) and ships one backlog task every cycle — never stop. Keep it under 700 words.`,
     draft: (ctx) => {
       const c = ctx.company;
       return `# ${c.name}: mission & strategy
@@ -510,15 +510,17 @@ ${c.ledger.length ? "" : "- The ledger is empty. Log every subscription, domain,
     key: "engineer",
     name: "Engineer",
     role: "Builder",
-    description: "Ships the live dashboard at /c/<slug>/app (seeded records, filters) and a marketing page at /c/<slug>.",
+    description:
+      "Turns the idea into a data model, schema, brand, website and working app. Ships one build-plan task every cycle. The backlog never empties.",
     schedule: "Each cycle",
     credits: 1,
     document: "website_spec",
     system:
-      "You are a senior front-end engineer and conversion copywriter. Output ONLY a complete, valid, self-contained HTML5 document: inline CSS in a <style> tag, no external scripts, no <script> tags, no external images (use CSS shapes, gradients and emoji instead). Mobile-first, accessible, fast. Do not wrap the output in Markdown fences.",
+      "You are the founding engineer of this company. You ship working product: schema, seed data, brand, website, app screens and accounts. Write a short Markdown status note about the one task you just completed. Never invent cloud accounts you did not provision.",
     prompt: (ctx) =>
-      `${brief(ctx, "compact")}\n\nRewrite the marketing landing page for ${ctx.company.name} as a complete HTML5 document. The working product already lives at /c/${ctx.company.slug}/app — include a prominent "Open the product" link to that path (relative). Waitlist and checkout are wired by the platform; do not invent fake forms or mailto. Sections: hero with a specific headline (not a generic overnight-run template), one CTA to #join, Open the product, the problem, how it works in three steps that match THIS idea, benefits, pricing, FAQ (4 items), footer. Use the offer and positioning from the documents. Modern, clean, high contrast, generous spacing, system font stack.`,
-    draft: (ctx) => landingPageHtml(ctx.company),
+      `${brief(ctx, "compact")}\n\nWrite a short status note for the next product increment of ${ctx.company.name}. The live product is /c/${ctx.company.slug}/app. Mention the data model (entities), schema, brand, website and what should be improved next. Under 250 words.`,
+    draft: (ctx) =>
+      `# ${ctx.company.name} build status\n\nThe working product is live at /c/${ctx.company.slug}/app. The Engineer takes the next open task from the company build plan every cycle (spec → schema → brand → website → app → accounts → infra, then keep improving). The backlog is refilled when it empties.`,
   },
 ];
 

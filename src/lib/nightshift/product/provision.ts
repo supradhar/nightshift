@@ -9,18 +9,26 @@ import { wireLandingHtml } from "./html";
 import { appDir, productStore } from "./store";
 import { inferMonthlyPriceCents } from "./pricing";
 import { seedWorkIfEmpty } from "./work";
+import { ensureProductSpec } from "./spec";
+import { ensureBrand, inferBrand, applyBrandToHtml } from "./brand";
+import { ensureBuildPlan } from "./plan";
 import type { CompanyProduct, StackHealth, StackResource } from "./types";
 
 export async function ensureProvisioned(company: Company): Promise<CompanyProduct> {
   const product = await productStore.ensure(company);
   await syncPlanFromCopy(company);
+  await ensureBrand(company);
+  await ensureProductSpec(company);
+  await ensureBuildPlan(company);
+  await seedWorkIfEmpty(company);
   const existing = await productStore.readLanding(company.slug);
   if (!existing || !existing.includes("data-nightshift-product") || !existing.includes(`/c/${company.slug}/app`)) {
-    const source = existing || company.websiteHtml || landingPageHtml(company);
+    const brand = (await productStore.get(company.slug))?.brand ?? inferBrand(company);
+    const source = applyBrandToHtml(existing || company.websiteHtml || landingPageHtml(company), brand);
     await publishLanding(company, source, company.websiteStatus !== "live");
   }
-  await writeRepoSidecars(company, product);
-  await seedWorkIfEmpty(company);
+  const fresh = (await productStore.get(company.slug)) ?? product;
+  await writeRepoSidecars(company, fresh);
   return (await productStore.get(company.slug)) ?? product;
 }
 
@@ -34,10 +42,12 @@ async function syncPlanFromCopy(company: Company, extra?: string) {
 }
 
 export async function publishLanding(company: Company, html: string, underConstruction: boolean) {
-  const wired = wireLandingHtml(html, {
+  const brand = (await productStore.get(company.slug))?.brand ?? inferBrand(company);
+  const wired = wireLandingHtml(applyBrandToHtml(html, brand), {
     slug: company.slug,
     companyName: company.name,
     underConstruction,
+    brand,
   });
   await productStore.writeLanding(company.slug, wired);
   const inferred = inferMonthlyPriceCents(company.idea, company.description, wired);
@@ -61,6 +71,7 @@ export function stackHealth(company: Company, product: CompanyProduct, landingHt
   if (!html.includes("data-nightshift-product") && !html.includes("/api/c/")) {
     reasons.push("landing is missing waitlist wiring");
   }
+  if (!product.spec?.entities?.length) reasons.push("product spec not designed");
   return {
     ok: reasons.length === 0 && Boolean(product.provisionedAt),
     reason: reasons[0],
@@ -100,14 +111,16 @@ export function stackResources(
       name: "Database",
       provider: "Per-company JSON (exportable SQL)",
       status: "live",
-      detail: `${product.waitlist.length} waitlist · ${product.customers.length} customers · ${product.orders.length} orders · ${product.workItems.length} jobs. One file under data/apps/${company.slug}/.`,
+      detail: `${product.waitlist.length} waitlist · ${product.customers.length} customers · ${product.orders.length} orders · ${
+        product.spec?.entities.map((e) => `${product.tables[e.key]?.length ?? 0} ${e.plural}`).join(" · ") || "no tables"
+      }. Schema in data/apps/${company.slug}/schema.sql.`,
     },
     {
       key: "repository",
       name: "Source",
       provider: "Generated repo ZIP",
       status: "ready",
-      detail: "Landing HTML, schema, env template and README. Download any time — you are not locked into Nightshift.",
+      detail: "Landing HTML, schema, seed, spec, brand and README. Download any time — you are not locked into Nightshift.",
       href: `/api/c/${company.slug}/export`,
     },
     {
@@ -136,7 +149,8 @@ export function stackResources(
       name: "Customer accounts",
       provider: "Built-in module",
       status: "live",
-      detail: "Waitlist + checkout create customers in the company database. Agents do not invent their own auth.",
+      detail: "Customer sign-in at /login. Waitlist and checkout create accounts in the company database.",
+      href: `${site}/login`,
     },
     {
       key: "admin",
@@ -149,7 +163,18 @@ export function stackResources(
   ];
 }
 
-function schemaSql() {
+function schemaSql(product?: CompanyProduct) {
+  const extra = (product?.spec?.entities ?? [])
+    .map((e) => {
+      const cols = e.fields.map((f) => `  ${f.key} TEXT`).join(",\n");
+      return `CREATE TABLE IF NOT EXISTS ${e.key} (
+  id TEXT PRIMARY KEY,
+${cols},
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);`;
+    })
+    .join("\n");
   return `-- Company product schema (load into Postgres / Neon / SQLite)
 CREATE TABLE IF NOT EXISTS waitlist (
   id TEXT PRIMARY KEY,
@@ -162,6 +187,7 @@ CREATE TABLE IF NOT EXISTS customers (
   id TEXT PRIMARY KEY,
   email TEXT NOT NULL UNIQUE,
   name TEXT,
+  password_hash TEXT,
   created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS orders (
@@ -181,54 +207,92 @@ CREATE TABLE IF NOT EXISTS events (
   detail TEXT,
   created_at TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS work_items (
+CREATE TABLE IF NOT EXISTS build_tasks (
   id TEXT PRIMARY KEY,
+  area TEXT NOT NULL,
   title TEXT NOT NULL,
   detail TEXT,
   status TEXT NOT NULL,
-  label TEXT,
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  done_at TEXT
 );
+${extra}
 `;
 }
 
 function readme(company: Company, product: CompanyProduct) {
+  const spec = product.spec;
   return `# ${company.name}
 
-Generated by Nightshift when this company was provisioned.
-
-## What this is
-
-A real product, not a mock landing page:
-
-- Public site: \`/c/${company.slug}\`
-- Working product: \`/c/${company.slug}/app\`
-- Waitlist, checkout, jobs and customer records in \`product.json\`
-- Schema in \`schema.sql\` (compatible with SQLite, Postgres and Neon)
+Generated by Nightshift from the idea, then kept under a build plan that never empties.
 
 ## Idea
 
 ${company.idea}
 
+## Product
+
+${spec?.productTitle ?? company.name} — ${spec?.oneLiner ?? ""}
+
+- Marketing site: \`/c/${company.slug}\`
+- Working product: \`/c/${company.slug}/app\`
+- Print sheet: \`/c/${company.slug}/app/sheet\`
+- Customer login: \`/c/${company.slug}/login\`
+- Checkout: \`/c/${company.slug}/checkout\`
+- Schema: \`schema.sql\` (SQLite / Postgres / Neon)
+- Seed: \`seed.sql\`
+- Spec: \`spec.json\`
+- Brand: \`brand.json\`
+- Data: \`product.json\`
+
+## Data model
+
+${(spec?.entities ?? []).map((e) => `- **${e.plural}**: ${e.fields.map((f) => f.key).join(", ")}`).join("\n") || "- (spec pending)"}
+
+## Brand
+
+${product.brand ? `Primary ${product.brand.primary}, ink ${product.brand.ink}, paper ${product.brand.paper}, ${product.brand.font}` : "Pending"}
+
 ## Plan
 
 ${product.plan.name}: $${(product.plan.priceCents / 100).toFixed(2)} / ${product.plan.interval}
-
-## Run it elsewhere
-
-1. Host \`landing.html\` on any static host, **or** keep using the Nightshift URLs.
-2. Point the waitlist form at your own API, or import \`schema.sql\` + \`product.json\` into Neon/Postgres.
-3. Put Stripe keys in \`.env\` using \`env.example\`.
 
 Nightshift does not take a cut of this company’s revenue.
 `;
 }
 
+function sqlLit(v: string) {
+  return `'${v.replace(/'/g, "''")}'`;
+}
+
+function seedSql(product: CompanyProduct) {
+  const lines = ["-- Seed data for the company product (SQLite / Postgres)"];
+  for (const [table, rows] of Object.entries(product.tables ?? {})) {
+    for (const row of rows) {
+      const keys = ["id", ...Object.keys(row.fields), "created_at", "updated_at"];
+      const vals = [row.id, ...Object.keys(row.fields).map((k) => row.fields[k] ?? ""), row.createdAt, row.updatedAt].map(sqlLit);
+      lines.push(`INSERT INTO ${table} (${keys.join(", ")}) VALUES (${vals.join(", ")});`);
+    }
+  }
+  for (const w of product.waitlist) {
+    lines.push(
+      `INSERT INTO waitlist (id, email, name, source, created_at) VALUES (${[w.id, w.email, w.name, w.source, w.createdAt].map(sqlLit).join(", ")});`,
+    );
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+export async function writeCompanyRepo(company: Company, product: CompanyProduct) {
+  await writeRepoSidecars(company, product);
+}
+
 async function writeRepoSidecars(company: Company, product: CompanyProduct) {
   const dir = appDir(company.slug);
   await fs.mkdir(dir, { recursive: true });
-  await fs.writeFile(path.join(dir, "schema.sql"), schemaSql(), "utf8");
+  await fs.writeFile(path.join(dir, "schema.sql"), schemaSql(product), "utf8");
+  await fs.writeFile(path.join(dir, "seed.sql"), seedSql(product), "utf8");
+  await fs.writeFile(path.join(dir, "spec.json"), JSON.stringify(product.spec ?? null, null, 2), "utf8");
+  await fs.writeFile(path.join(dir, "brand.json"), JSON.stringify(product.brand ?? null, null, 2), "utf8");
   await fs.writeFile(path.join(dir, "README.md"), readme(company, product), "utf8");
   await fs.writeFile(
     path.join(dir, "env.example"),
@@ -245,7 +309,10 @@ export async function exportProductZip(company: Company, product: CompanyProduct
   const zip = new JSZip();
   const landing = (await productStore.readLanding(company.slug)) || company.websiteHtml || "";
   zip.file("README.md", readme(company, product));
-  zip.file("schema.sql", schemaSql());
+  zip.file("schema.sql", schemaSql(product));
+  zip.file("seed.sql", seedSql(product));
+  zip.file("spec.json", JSON.stringify(product.spec ?? null, null, 2));
+  zip.file("brand.json", JSON.stringify(product.brand ?? null, null, 2));
   zip.file("env.example", "STRIPE_SECRET_KEY=\nPUBLIC_URL=\nRESEND_API_KEY=\n");
   zip.file("landing.html", landing);
   zip.file(
@@ -254,10 +321,13 @@ export async function exportProductZip(company: Company, product: CompanyProduct
       {
         slug: product.slug,
         plan: product.plan,
+        spec: product.spec,
+        brand: product.brand,
+        tables: product.tables,
         waitlist: product.waitlist,
-        customers: product.customers,
+        customers: product.customers.map((c) => ({ id: c.id, email: c.email, name: c.name, createdAt: c.createdAt })),
         orders: product.orders,
-        workItems: product.workItems,
+        buildTasks: product.buildTasks,
         exportedAt: new Date().toISOString(),
       },
       null,

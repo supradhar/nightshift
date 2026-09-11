@@ -12,6 +12,7 @@ export interface ProductCustomer {
   id: string;
   email: string;
   name: string;
+  passwordHash?: string;
   createdAt: string;
 }
 
@@ -44,6 +45,68 @@ export interface WorkItem {
   updatedAt: string;
 }
 
+export type SpecFieldType = "text" | "textarea" | "select" | "date";
+
+export interface SpecField {
+  key: string;
+  label: string;
+  type: SpecFieldType;
+  options?: string[];
+  required?: boolean;
+}
+
+export interface SpecEntity {
+  key: string;
+  singular: string;
+  plural: string;
+  titleField: string;
+  statusField?: string;
+  filterField?: string;
+  printable?: boolean;
+  fields: SpecField[];
+}
+
+export interface ProductSpec {
+  version: 1;
+  productTitle: string;
+  oneLiner: string;
+  entities: SpecEntity[];
+}
+
+export interface ProductRecord {
+  id: string;
+  fields: Record<string, string>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProductSession {
+  token: string;
+  customerId: string;
+  createdAt: string;
+}
+
+export interface ProductBrand {
+  primary: string;
+  ink: string;
+  paper: string;
+  accent: string;
+  font: string;
+}
+
+export type BuildArea = "spec" | "schema" | "design" | "website" | "app" | "accounts" | "infra" | "improve";
+
+export interface BuildTask {
+  id: string;
+  area: BuildArea;
+  title: string;
+  detail: string;
+  status: "open" | "done";
+  createdAt: string;
+  doneAt?: string;
+  note?: string;
+}
+
 export interface CompanyPlan {
   name: string;
   priceCents: number;
@@ -59,6 +122,11 @@ export interface CompanyProduct {
   customers: ProductCustomer[];
   orders: ProductOrder[];
   workItems: WorkItem[];
+  spec?: ProductSpec;
+  brand?: ProductBrand;
+  tables: Record<string, ProductRecord[]>;
+  sessions: ProductSession[];
+  buildTasks: BuildTask[];
   events: ProductEvent[];
   lastHealthAt?: string;
   lastHealthOk?: boolean;

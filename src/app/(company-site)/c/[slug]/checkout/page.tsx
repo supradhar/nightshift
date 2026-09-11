@@ -62,6 +62,10 @@ export default async function CheckoutPage({
           <Label htmlFor="email">Email</Label>
           <Input id="email" name="email" type="email" required autoComplete="email" />
         </div>
+        <div className="grid gap-2">
+          <Label htmlFor="password">Password (optional)</Label>
+          <Input id="password" name="password" type="password" minLength={8} autoComplete="new-password" />
+        </div>
         <Button type="submit" size="lg">
           {mode === "stripe" ? `Pay $${price}/month with Stripe` : `Start mock plan · $${price}/month`}
         </Button>

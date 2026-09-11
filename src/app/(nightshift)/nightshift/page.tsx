@@ -73,7 +73,7 @@ export default async function NightshiftLanding() {
           <Step
             n="1"
             title="Describe the company"
-            body="Name, one-line idea, who it is for. The stack is provisioned at once (site, database, waitlist, checkout). The CEO writes the mission and the Engineer deploys the public product."
+            body="Name, one-line idea, who it is for. The stack is provisioned at once (site, database, waitlist, checkout). The Engineer turns that idea into a complete product and keeps shipping one task every cycle."
           />
           <Step
             n="2"
@@ -116,6 +116,7 @@ export default async function NightshiftLanding() {
             <ul className="mt-6 grid gap-3 text-sm">
               {[
                 "Company stack provisioned on create: hosted site, database, waitlist, checkout, admin, downloadable repo",
+                "Engineer turns the idea into a spec, schema, brand, website and working app, then keeps shipping from a backlog that never empties",
                 "Waitlist signups get a welcome email immediately; pasted leads get a 3-step sequence. Resend is the free Postmark equivalent",
                 "Social posts pushed to any scheduler through a webhook",
                 "Support replies drafted for every message you paste in",

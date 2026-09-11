@@ -101,6 +101,55 @@ export default async function StackPage({ params }: { params: Promise<{ slug: st
       </section>
 
       <section className="rounded-2xl border border-border bg-card p-5">
+        <h3 className="font-semibold">Product spec</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {product.spec?.productTitle ?? company.name} — {product.spec?.oneLiner ?? company.idea}
+        </p>
+        {product.brand ? (
+          <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+            {(["primary", "ink", "paper", "accent"] as const).map((k) => (
+              <span key={k} className="inline-flex items-center gap-2">
+                <span className="size-5 rounded-full border border-border" style={{ background: product.brand![k] }} />
+                {k}
+              </span>
+            ))}
+            <span className="text-muted-foreground">{product.brand.font.split(",")[0]}</span>
+          </div>
+        ) : null}
+        <ul className="mt-4 grid gap-2 text-sm">
+          {(product.spec?.entities ?? []).map((e) => (
+            <li key={e.key}>
+              <a className="font-medium underline-offset-4 hover:underline" href={`/c/${company.slug}/app/${e.key}`}>
+                {e.plural}
+              </a>
+              <span className="text-muted-foreground"> — {e.fields.map((f) => f.key).join(", ")}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="rounded-2xl border border-border bg-card p-5">
+        <h3 className="font-semibold">Build backlog</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          The Engineer ships one of these every cycle. When the list is empty, Nightshift adds the next three improvements.
+          Development does not stop.
+        </p>
+        <ul className="mt-4 divide-y divide-border text-sm">
+          {!product.buildTasks.length && <li className="py-6 text-muted-foreground">Plan will appear on the next provision.</li>}
+          {product.buildTasks.map((t) => (
+            <li key={t.id} className="flex flex-wrap items-start gap-3 py-3">
+              <Badge variant={t.status === "done" ? "secondary" : "default"}>{t.status}</Badge>
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">{t.title}</p>
+                <p className="text-muted-foreground">{t.note || t.detail}</p>
+              </div>
+              <span className="text-xs text-muted-foreground">{t.area}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="rounded-2xl border border-border bg-card p-5">
         <h3 className="font-semibold">Customer plan</h3>
         <p className="mt-1 text-sm text-muted-foreground">This is what checkout charges. Agents do not invent a new price each cycle.</p>
         <form action={updateProductPlan} className="mt-4 grid max-w-lg gap-4 sm:grid-cols-2">
