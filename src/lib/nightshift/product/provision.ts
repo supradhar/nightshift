@@ -15,7 +15,7 @@ export async function ensureProvisioned(company: Company): Promise<CompanyProduc
   const product = await productStore.ensure(company);
   await syncPlanFromCopy(company);
   const existing = await productStore.readLanding(company.slug);
-  if (!existing || !existing.includes("data-nightshift-product")) {
+  if (!existing || !existing.includes("data-nightshift-product") || !existing.includes(`/c/${company.slug}/app`)) {
     const source = existing || company.websiteHtml || landingPageHtml(company);
     await publishLanding(company, source, company.websiteStatus !== "live");
   }
