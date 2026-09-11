@@ -174,18 +174,38 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
       let prompt = agent.prompt(ctx);
       if (agentKey === "research" || agentKey === "competitors") {
         const { productStore } = await import("./product/store");
+        const { liveResearch } = await import("./web-research");
         const product = await productStore.get(company.slug);
+        const pack = await liveResearch(company, agentKey === "competitors" ? "competitors" : "market");
+        if (pack.sources.length) {
+          await productStore.update(company.slug, (p) => {
+            const stamp = new Date().toISOString();
+            p.researchSources = [
+              ...pack.sources.map((s) => ({ ...s, fetchedAt: stamp })),
+              ...(p.researchSources ?? []),
+            ].slice(0, 40);
+            p.events.unshift({
+              id: newId(),
+              kind: "research_web",
+              detail: `Fetched ${pack.sources.length} live sources`,
+              createdAt: stamp,
+            });
+          });
+          actions.push(`Fetched ${pack.sources.length} live sources for research.`);
+        }
+        prompt = `${prompt}\n\n${pack.brief}`;
         if (product) {
           const live = (product.features ?? []).join(", ") || "none yet";
+          const screens = (product.screens ?? []).map((s) => s.title).join("; ") || "none";
           const open = product.buildTasks
             .filter((t) => t.status === "open")
             .slice(0, 12)
             .map((t) => t.title)
             .join("; ") || "empty";
-          prompt += `\n\nLive product modules: ${live}.\nOpen Engineer backlog (do not repeat these titles): ${open}.\nPropose 3 NEW development tasks. Prefer a chatbot, agent console, knowledge base, search, calendar or insights if they are not live yet. If those are already queued or live, go deeper (another agent, more articles, suggested replies, CSV, bulk actions, workload).`;
+          prompt += `\n\nLive catalog modules: ${live}.\nCustom screens already shipped: ${screens}.\nOpen Engineer backlog (do not repeat these titles): ${open}.\nPropose 3 NEW tasks. Prefer module "custom" for a screen or table the sources show this product is missing. Use a catalog module only if it is not live yet.`;
         }
       }
-      generated = await generate({ system: agent.system, prompt, maxTokens: 1400 });
+      generated = await generate({ system: agent.system, prompt, maxTokens: 1600 });
       if (generated == null && aiMode() !== "draft") {
         actions.push("The model timed out or failed; used the structured draft so the cycle could continue. Re-run this agent when the API is healthy.");
       }
@@ -194,6 +214,12 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
     let summary: string | undefined;
 
     if (agentKey === "research" || agentKey === "competitors") {
+      const { productStore } = await import("./product/store");
+      const product = await productStore.get(company.slug);
+      const src = product?.researchSources?.slice(0, 8) ?? [];
+      if (src.length && !output.includes("## Live sources")) {
+        output += `\n\n## Live sources\n${src.map((s) => `- [${s.title}](${s.url}) — ${s.snippet.slice(0, 180)}`).join("\n")}`;
+      }
       const { ensureProvisioned } = await import("./product/provision");
       await ensureProvisioned(company);
       const { ingestResearchRoadmap } = await import("./product/roadmap");

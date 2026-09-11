@@ -3,11 +3,12 @@ import { generate } from "@/lib/nightshift/ai";
 import type { Company } from "@/lib/nightshift/types";
 import type { BuildTask, CompanyProduct, ProductBrand } from "./types";
 import { productStore } from "./store";
-import { addRecord, ensureProductSpec, inferSpec, parseSpecJson, specPrompt } from "./spec";
+import { ensureProductSpec, inferSpec, parseSpecJson, specPrompt } from "./spec";
 import { applyBrandToHtml, inferBrand, parseBrandJson } from "./brand";
 import { landingPageHtml } from "@/lib/nightshift/agents";
 import { ensureBuildPlan } from "./plan";
 import { enableFeature, FEATURE_CATALOG } from "./features";
+import { shipCustomScreen } from "./custom";
 
 function now() {
   return new Date().toISOString();
@@ -151,39 +152,17 @@ async function improveProduct(company: Company, task: BuildTask, product: Compan
     const def = FEATURE_CATALOG.find((f) => f.id === task.feature);
     return `${def ? def.title(company, product) : task.title} is live in the product.`;
   }
-  const deepened = await deepenFromTitle(company, task);
-  if (deepened) return deepened;
   const title = task.title.toLowerCase();
-  if (/print|sheet/.test(title)) {
+  if (/print|sheet/.test(title) && !task.custom) {
     return "Printable operator sheet is live at /app/sheet.";
   }
-  if (/website|site|headline|copy|pricing/.test(title)) {
+  if (/website|site|headline|copy|pricing/.test(title) && !task.custom) {
     const wrote = await publishWebsite(company, task.title);
     return wrote ? `Improved the marketing site: ${task.title}.` : "Left the live site in place and applied brand.";
   }
-  const spec = product.spec ?? inferSpec(company);
-  const entity =
-    spec.entities.find((e) => title.includes(e.plural.toLowerCase()) || title.includes(e.singular.toLowerCase())) ??
-    spec.entities[0];
-  if (!entity) return "No entity to improve yet.";
-  if (!entity.fields.some((f) => f.key === "notes")) {
-    await productStore.update(company.slug, (p) => {
-      const ent = p.spec?.entities.find((e) => e.key === entity.key);
-      if (ent && !ent.fields.some((f) => f.key === "notes")) {
-        ent.fields.push({ key: "notes", label: "Notes", type: "textarea" });
-      }
-    });
-    return `Added a notes field on ${entity.plural} so operators can capture what the idea actually needs.`;
-  }
-  const sample: Record<string, string> = {};
-  for (const field of entity.fields) {
-    if (field.key === entity.titleField) sample[field.key] = `${entity.singular} added this cycle`;
-    else if (field.type === "select" && field.options?.length) sample[field.key] = field.options[0];
-    else if (field.type === "date") sample[field.key] = now().slice(0, 10);
-    else sample[field.key] = field.label;
-  }
-  await addRecord(company.slug, entity.key, sample);
-  return `Seeded another ${entity.singular} so ${entity.plural} keep growing.`;
+  const catalog = await deepenFromTitle(company, task);
+  if (catalog && !task.custom) return catalog;
+  return shipCustomScreen(company, task, (await productStore.get(company.slug)) ?? product);
 }
 
 export async function executeNextBuildTask(company: Company): Promise<{ task: BuildTask; note: string; brand?: ProductBrand }> {

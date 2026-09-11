@@ -118,10 +118,12 @@ export function stackResources(
     {
       key: "repository",
       name: "Source",
-      provider: "Generated repo ZIP",
-      status: "ready",
-      detail: "Landing HTML, schema, seed, spec, brand and README. Download any time — you are not locked into Nightshift.",
-      href: `/api/c/${company.slug}/export`,
+      provider: product.githubRepo ? "GitHub" : "Generated repo ZIP",
+      status: product.githubRepo ? "live" : "ready",
+      detail: product.githubRepo
+        ? `Published to ${product.githubRepo}. Landing, schema, generated screens (src/screens) and RESEARCH.md.`
+        : "Landing HTML, schema, seed, spec, brand, Dockerfile, render.yaml and generated screens. Download any time. Set GITHUB_TOKEN and NIGHTSHIFT_GITHUB_PUSH=true to publish a private repo.",
+      href: product.githubRepo || `/api/c/${company.slug}/export`,
     },
     {
       key: "email",
@@ -243,7 +245,14 @@ ${spec?.productTitle ?? company.name} — ${spec?.oneLiner ?? ""}
 - Seed: \`seed.sql\`
 - Spec: \`spec.json\`
 - Brand: \`brand.json\`
+- Generated screens: \`src/screens/\`
+- Research citations: \`RESEARCH.md\`
+- Deploy: \`Dockerfile\`, \`render.yaml\`
 - Data: \`product.json\`
+
+## Custom screens
+
+${(product.screens ?? []).map((s) => `- **${s.title}** (\`/c/${company.slug}/app/x/${s.key}\`): ${s.why}`).join("\n") || "- (none yet — Engineer writes them from research)"}
 
 ## Data model
 
@@ -295,45 +304,94 @@ async function writeRepoSidecars(company: Company, product: CompanyProduct) {
   await fs.writeFile(path.join(dir, "brand.json"), JSON.stringify(product.brand ?? null, null, 2), "utf8");
   await fs.writeFile(path.join(dir, "README.md"), readme(company, product), "utf8");
   await fs.writeFile(
+    path.join(dir, "RESEARCH.md"),
+    `# Research sources for ${company.name}\n\n${(product.researchSources ?? [])
+      .map((s) => `- [${s.title}](${s.url})\n  ${s.snippet}\n`)
+      .join("\n") || "_No live fetch yet._"}\n`,
+    "utf8",
+  );
+  await fs.writeFile(
+    path.join(dir, "Dockerfile"),
+    `FROM nginx:alpine
+COPY landing.html /usr/share/nginx/html/index.html
+COPY src /usr/share/nginx/html/src
+EXPOSE 80
+`,
+    "utf8",
+  );
+  await fs.writeFile(
+    path.join(dir, "render.yaml"),
+    `services:
+  - type: web
+    name: ${company.slug}
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+`,
+    "utf8",
+  );
+  await fs.writeFile(
     path.join(dir, "env.example"),
     `# Optional. Nightshift works without these.
 STRIPE_SECRET_KEY=
 PUBLIC_URL=
 RESEND_API_KEY=
+GITHUB_TOKEN=
+NIGHTSHIFT_GITHUB_PUSH=
+NEON_DATABASE_URL=
 `,
     "utf8",
   );
+  const { writeScreenFiles } = await import("./custom");
+  await writeScreenFiles(company, product);
+  if (process.env.NIGHTSHIFT_GITHUB_PUSH === "true" && process.env.GITHUB_TOKEN) {
+    const { pushCompanyToGithub } = await import("./github");
+    const gh = await pushCompanyToGithub(company, product);
+    if (gh.url) {
+      await productStore.update(company.slug, (p) => {
+        p.githubRepo = gh.url;
+      });
+    }
+  }
 }
 
 export async function exportProductZip(company: Company, product: CompanyProduct): Promise<Buffer> {
+  await writeRepoSidecars(company, product);
   const zip = new JSZip();
-  const landing = (await productStore.readLanding(company.slug)) || company.websiteHtml || "";
-  zip.file("README.md", readme(company, product));
-  zip.file("schema.sql", schemaSql(product));
-  zip.file("seed.sql", seedSql(product));
-  zip.file("spec.json", JSON.stringify(product.spec ?? null, null, 2));
-  zip.file("brand.json", JSON.stringify(product.brand ?? null, null, 2));
-  zip.file("env.example", "STRIPE_SECRET_KEY=\nPUBLIC_URL=\nRESEND_API_KEY=\n");
-  zip.file("landing.html", landing);
-  zip.file(
-    "product.json",
-    JSON.stringify(
-      {
-        slug: product.slug,
-        plan: product.plan,
-        spec: product.spec,
-        brand: product.brand,
-        tables: product.tables,
-        waitlist: product.waitlist,
-        customers: product.customers.map((c) => ({ id: c.id, email: c.email, name: c.name, createdAt: c.createdAt })),
-        orders: product.orders,
-        buildTasks: product.buildTasks,
-        exportedAt: new Date().toISOString(),
-      },
-      null,
-      2,
-    ),
-  );
+  const dir = appDir(company.slug);
+  async function addDir(current: string, rel: string) {
+    const entries = await fs.readdir(current, { withFileTypes: true });
+    for (const e of entries) {
+      if (e.name.endsWith(".tmp")) continue;
+      const next = path.join(current, e.name);
+      const nextRel = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) await addDir(next, nextRel);
+      else if (e.name === "product.json") {
+        zip.file(
+          nextRel,
+          JSON.stringify(
+            {
+              slug: product.slug,
+              plan: product.plan,
+              spec: product.spec,
+              brand: product.brand,
+              tables: product.tables,
+              waitlist: product.waitlist,
+              customers: product.customers.map((c) => ({ id: c.id, email: c.email, name: c.name, createdAt: c.createdAt })),
+              orders: product.orders,
+              screens: product.screens,
+              researchSources: product.researchSources,
+              buildTasks: product.buildTasks,
+              exportedAt: new Date().toISOString(),
+            },
+            null,
+            2,
+          ),
+        );
+      } else zip.file(nextRel, await fs.readFile(next));
+    }
+  }
+  await addDir(dir, "");
   const buf = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
   return Buffer.from(buf);
 }

@@ -26,13 +26,9 @@ export function initialBuildPlan(company: Pick<Company, "name" | "idea">): Build
 }
 
 function foreverTasks(company: Pick<Company, "name" | "idea">, product: CompanyProduct): BuildTask[] {
-  const spec = product.spec;
-  const entities = spec?.entities ?? [];
-  const done = product.buildTasks.filter((t) => t.status === "done").length;
-  const entity = entities[done % Math.max(entities.length, 1)];
-  const n = done + 1;
+  const n = product.buildTasks.filter((t) => t.status === "done").length + 1;
   return [
-    task("improve", `Deepen ${entity?.plural ?? "the product"} (cycle ${n})`, `A field, view or seed operators still need for ${company.name}.`),
+    { ...task("improve", `Ship a research-backed capability (cycle ${n})`, `Engineer writes a new screen or table ${company.name} still lacks — not a generic notes field.`), custom: true },
     task("website", `Refresh the website (cycle ${n})`, "Update headline, proof and pricing so the live site matches the product."),
   ];
 }

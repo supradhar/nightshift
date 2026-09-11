@@ -40,6 +40,8 @@ function emptyProduct(company: Pick<Company, "id" | "slug" | "name">): CompanyPr
     chats: [],
     assistants: [],
     knowledge: [],
+    screens: [],
+    researchSources: [],
     events: [],
   };
 }
@@ -57,6 +59,8 @@ function hydrate(p: CompanyProduct): CompanyProduct {
   p.chats ??= [];
   p.assistants ??= [];
   p.knowledge ??= [];
+  p.screens ??= [];
+  p.researchSources ??= [];
   p.events ??= [];
   return p;
 }
@@ -142,6 +146,8 @@ export const productStore = {
       if (data.chats.length > 400) data.chats = data.chats.slice(0, 400);
       if (data.assistants.length > 40) data.assistants = data.assistants.slice(0, 40);
       if (data.knowledge.length > 200) data.knowledge = data.knowledge.slice(0, 200);
+      if (data.screens.length > 40) data.screens = data.screens.slice(0, 40);
+      if (data.researchSources.length > 40) data.researchSources = data.researchSources.slice(0, 40);
       await writeRaw(slug);
       return result;
     };

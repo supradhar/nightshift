@@ -131,13 +131,13 @@ Ten conversations with real prospects, a live landing page with a waitlist, and 
     key: "research",
     name: "Market Research",
     role: "Analyst",
-    description: "Researches the market and what to build next. Queues development tasks (chatbot, agents, whatever the idea needs) for the Engineer.",
+    description: "Fetches live web sources, writes the market report, and queues development tasks (custom screens or catalog modules) for the Engineer.",
     schedule: "Each cycle",
     credits: 1,
     document: "market_research",
     system: BASE_SYSTEM + " You are a pragmatic market researcher who cares about where paying customers actually are.",
     prompt: (ctx) =>
-      `${brief(ctx)}\n\nWrite a market research report: customer segments (ranked), the specific pain in each, how they solve it today, willingness to pay (with assumptions labeled), where these customers gather online (communities, subreddits, newsletters, events: be specific by name where you are confident), buying triggers, and three positioning angles to test. Under 700 words.\n\nThen decide what to BUILD next so the product is more successful — a chatbot, an agent console, a knowledge base, a calendar, search, whatever THIS idea needs.\n${ROADMAP_INSTRUCTION}`,
+      `${brief(ctx)}\n\nYou have (or will be given) LIVE web sources. Write a market research report grounded in those sources: customer segments (ranked), the specific pain in each, how they solve it today, willingness to pay (assumptions labeled), where they gather (cite URLs you were given), buying triggers, and three positioning angles. Under 700 words. If a source is missing, say so — do not invent URLs.\n\nThen decide what to BUILD next so THIS product wins. Prefer a custom screen or table the sources imply, not a generic SaaS list.\n${ROADMAP_INSTRUCTION}`,
     draft: (ctx) => {
       const c = ctx.company;
       return `# Market research: ${c.name}
@@ -185,7 +185,7 @@ ${draftBuildNext(c)}`;
     document: "competitor_research",
     system: BASE_SYSTEM + " You are a competitive analyst. Only name real competitors you are confident exist; otherwise describe categories.",
     prompt: (ctx) =>
-      `${brief(ctx)}\n\nWrite a competitor landscape: direct competitors and substitutes (categories if unsure of names), their typical pricing, what customers complain about, gaps we can own, a comparison table (Us vs. typical incumbent) and three concrete differentiation moves. Under 600 words.\n\nEnd with development work we should ship to win.\n${ROADMAP_INSTRUCTION}`,
+      `${brief(ctx)}\n\nYou have (or will be given) LIVE web sources. Write a competitor landscape citing those pages: direct competitors and substitutes, their pricing if the source states it, complaints, gaps we can own, a comparison table, three differentiation moves. Under 600 words. Do not invent competitor names or URLs that were not in the sources.\n\nEnd with development work we should ship to win. Prefer custom screens the incumbents have and we do not.\n${ROADMAP_INSTRUCTION}`,
     draft: (ctx) => {
       const c = ctx.company;
       return `# Competitor landscape: ${c.name}
@@ -516,7 +516,7 @@ ${c.ledger.length ? "" : "- The ledger is empty. Log every subscription, domain,
     name: "Engineer",
     role: "Builder",
     description:
-      "Turns the idea into a complete product, then ships whatever Research queued next — chatbot, agents, knowledge, calendar, search — one task per cycle. The backlog never empties.",
+      "Turns the idea into a complete product, then writes new screens and tables from Research (live web + custom codegen), not only catalog toggles. One task per cycle. The backlog never empties.",
     schedule: "Each cycle",
     credits: 1,
     document: "website_spec",

@@ -127,6 +127,22 @@ export default async function ProductHomePage({ params }: { params: Promise<{ sl
         </section>
       ) : null}
 
+      {(product.screens ?? []).length ? (
+        <section className="mt-10">
+          <h2 className="font-semibold">Shipped from research</h2>
+          <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+            {product.screens.map((s) => (
+              <li key={s.key}>
+                <Link href={`/c/${company.slug}/app/x/${s.key}`} className="block rounded-2xl border border-border px-4 py-4 hover:border-foreground/30">
+                  <p className="font-medium">{s.title}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{s.why}</p>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       <section className="mt-10">
         <h2 className="font-semibold">Recent activity</h2>
         <ul className="mt-3 divide-y divide-border text-sm">

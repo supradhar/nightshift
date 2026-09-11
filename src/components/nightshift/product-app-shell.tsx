@@ -69,6 +69,11 @@ export function ProductAppShell({
                 Insights
               </Link>
             ) : null}
+            {(product.screens ?? []).slice(0, 8).map((s) => (
+              <Link key={s.key} href={`/c/${company.slug}/app/x/${s.key}`} className="hover:opacity-80">
+                {s.nav || s.title}
+              </Link>
+            ))}
             {printable ? (
               <Link href={`/c/${company.slug}/app/sheet`} className="hover:opacity-80">
                 Print

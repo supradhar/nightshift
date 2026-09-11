@@ -117,6 +117,23 @@ export interface ProductBrand {
   font: string;
 }
 
+export interface ResearchSource {
+  url: string;
+  title: string;
+  snippet: string;
+  fetchedAt: string;
+}
+
+export interface CustomScreen {
+  key: string;
+  title: string;
+  nav: string;
+  why: string;
+  html: string;
+  taskId?: string;
+  createdAt: string;
+}
+
 export type ProductFeatureId =
   | "search"
   | "calendar"
@@ -139,6 +156,7 @@ export interface BuildTask {
   id: string;
   area: BuildArea;
   feature?: ProductFeatureId;
+  custom?: boolean;
   title: string;
   detail: string;
   status: "open" | "done";
@@ -171,6 +189,9 @@ export interface CompanyProduct {
   chats: ProductChatMessage[];
   assistants: ProductAssistant[];
   knowledge: KnowledgeArticle[];
+  screens: CustomScreen[];
+  researchSources: ResearchSource[];
+  githubRepo?: string;
   events: ProductEvent[];
   lastHealthAt?: string;
   lastHealthOk?: boolean;

@@ -4,18 +4,26 @@ import type { BuildTask, CompanyProduct, ProductFeatureId } from "./types";
 import { productStore } from "./store";
 import { catalogById, featureTask, inferModules, MODULES } from "./features";
 
+export interface ProposedBuild {
+  module?: ProductFeatureId;
+  custom?: boolean;
+  title: string;
+  detail: string;
+}
+
 export const ROADMAP_INSTRUCTION = `
-After the prose report, add this exact heading and a JSON array of 3 development tasks that would make THIS product more successful (chatbot, AI agents, knowledge base, calendar, search — whatever THIS idea actually needs, not a generic SaaS list):
+After the prose report, add this exact heading and a JSON array of 3 development tasks that would make THIS product more successful. Prefer a NEW custom screen or data model discovered in the live sources (module "custom"). Use a catalog module only when that exact capability is not live yet.
 
 ## Build next
 \`\`\`json
-[{"module":"chat","title":"Ship in-product chatbot","detail":"Operators ask the product questions.","why":"Support load"}]
+[{"module":"custom","title":"Standing-order matcher","detail":"Match weekly recurring shops to vans from the research finding.","why":"Competitors only do one-off stops"}]
 \`\`\`
 
-module must be one of: ${MODULES.join(", ")}. Only propose modules that fit the idea. Do not repeat work already live.`;
+module is "custom" OR one of: ${MODULES.join(", ")}. Titles must be specific to THIS idea. Do not repeat work already live.`;
 
-function normalizeModule(raw: string): ProductFeatureId | undefined {
+function normalizeModule(raw: string): ProductFeatureId | "custom" | undefined {
   const s = raw.toLowerCase().replace(/[^a-z_]/g, "");
+  if (s === "custom" || s === "new" || s === "feature" || s === "screen") return "custom";
   if ((MODULES as string[]).includes(s)) return s as ProductFeatureId;
   if (/\b(chatbot|bot|assistant|copilot)\b/.test(raw)) return "chat";
   if (/\b(rag|wiki|docs)\b/.test(raw)) return "knowledge";
@@ -25,10 +33,10 @@ function normalizeModule(raw: string): ProductFeatureId | undefined {
   if (/\b(search)\b/.test(raw)) return "search";
   if (/\b(csv|export)\b/.test(raw)) return "csv_export";
   if (/\b(import)\b/.test(raw)) return "csv_import";
-  return undefined;
+  return "custom";
 }
 
-export function parseRoadmapJson(text: string): { module: ProductFeatureId; title: string; detail: string }[] {
+export function parseRoadmapJson(text: string): ProposedBuild[] {
   const fence = text.match(/##\s*Build next[\s\S]*?```(?:json)?\s*([\s\S]*?)```/i) ?? text.match(/```(?:json)?\s*(\[[\s\S]*?\])\s*```/i);
   const raw = (fence ? fence[1] : "").trim();
   const start = raw.indexOf("[");
@@ -39,15 +47,19 @@ export function parseRoadmapJson(text: string): { module: ProductFeatureId; titl
     if (!Array.isArray(parsed)) return [];
     return parsed
       .map((row) => {
-        const feature = normalizeModule(String(row.module ?? ""));
-        if (!feature) return undefined;
+        const title = String(row.title || "").trim();
+        if (!title) return undefined;
+        const kind = normalizeModule(String(row.module ?? "custom"));
+        if (!kind || kind === "custom") {
+          return { custom: true, title: title.slice(0, 120), detail: String(row.detail || row.why || "").slice(0, 400) };
+        }
         return {
-          module: feature,
-          title: String(row.title || catalogById(feature)?.title({ name: "Product", idea: "" }, {} as CompanyProduct)).slice(0, 120),
-          detail: String(row.detail || row.why || "").slice(0, 400),
+          module: kind,
+          title: title.slice(0, 120),
+          detail: String(row.detail || row.why || catalogById(kind)?.detail({ name: "Product", idea: "" }, {} as CompanyProduct) || "").slice(0, 400),
         };
       })
-      .filter(Boolean) as { module: ProductFeatureId; title: string; detail: string }[];
+      .filter(Boolean) as ProposedBuild[];
   } catch {
     return [];
   }
@@ -109,20 +121,40 @@ export async function ingestResearchRoadmap(company: Company, research: string):
     if (!proposed.length) {
       proposed = inferModules(company)
         .filter((id) => !alreadyEnabled(p, id) && !waitingToEnable(p, id))
-        .slice(0, 3)
+        .slice(0, 2)
         .map((id) => {
           const def = catalogById(id)!;
           return { module: id, title: def.title(company, p), detail: def.detail(company, p) };
         });
+      const heading = headingFromResearch(research);
+      proposed.push({
+        custom: true,
+        title: `Ship ${heading}`.slice(0, 120),
+        detail: research.replace(/##\s*Build next[\s\S]*$/, "").trim().slice(0, 400),
+      });
     }
     for (const row of proposed.slice(0, 3)) {
       if (titleTaken(p, row.title)) continue;
+      if (row.custom || !row.module) {
+        const task: BuildTask = {
+          id: newId(),
+          area: "improve",
+          custom: true,
+          title: row.title,
+          detail: row.detail,
+          status: "open",
+          createdAt: new Date().toISOString(),
+        };
+        pushTask(p, task, added);
+        continue;
+      }
       const def = catalogById(row.module);
       const firstShip = !alreadyEnabled(p, row.module) && !waitingToEnable(p, row.module);
       const task: BuildTask = {
         id: newId(),
         area: "improve",
         feature: firstShip ? row.module : undefined,
+        custom: !firstShip,
         title: row.title,
         detail: row.detail || def?.detail(company, p) || "",
         status: "open",
@@ -138,8 +170,9 @@ export async function ingestResearchRoadmap(company: Company, research: string):
           {
             id: newId(),
             area: "improve",
+            custom: true,
             title,
-            detail: research.replace(/##\s*Build next[\s\S]*$/, "").trim().slice(0, 400) || "Ship the next thing that would make this product more successful.",
+            detail: research.replace(/##\s*Build next[\s\S]*$/, "").trim().slice(0, 400) || "Ship the next thing live sources say this product is missing.",
             status: "open",
             createdAt: new Date().toISOString(),
           },
@@ -152,13 +185,20 @@ export async function ingestResearchRoadmap(company: Company, research: string):
 }
 
 export function draftBuildNext(company: Pick<Company, "name" | "idea">) {
-  const rows = inferModules(company)
-    .slice(0, 3)
-    .map((id) => {
-      const def = catalogById(id)!;
-      const dummy = { features: [], buildTasks: [] } as unknown as CompanyProduct;
-      return { module: id, title: def.title(company, dummy), detail: def.detail(company, dummy) };
-    });
+  const rows = [
+    ...inferModules(company)
+      .slice(0, 2)
+      .map((id) => {
+        const def = catalogById(id)!;
+        const dummy = { features: [], buildTasks: [] } as unknown as CompanyProduct;
+        return { module: id, title: def.title(company, dummy), detail: def.detail(company, dummy) };
+      }),
+    {
+      module: "custom",
+      title: `A screen only ${company.name} needs`,
+      detail: `Build the capability implied by “${company.idea.slice(0, 80)}” that a generic CRUD app would miss.`,
+    },
+  ];
   return `## Build next
 \`\`\`json
 ${JSON.stringify(rows, null, 2)}

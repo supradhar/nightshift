@@ -131,8 +131,8 @@ export default async function StackPage({ params }: { params: Promise<{ slug: st
       <section className="rounded-2xl border border-border bg-card p-5">
         <h3 className="font-semibold">Build backlog</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          Research decides what to build next (chatbot, agents, calendar — whatever this idea needs) and queues it. The
-          Engineer ships one task every cycle. When the list is empty, Nightshift refills it. Development does not stop.
+          Research fetches live web sources, then queues custom screens and catalog modules. The Engineer writes the
+          screen (and optional table) into the company repo. When the list is empty, Nightshift refills it.
         </p>
         <ul className="mt-4 divide-y divide-border text-sm">
           {!product.buildTasks.length && <li className="py-6 text-muted-foreground">Plan will appear on the next provision.</li>}
@@ -145,14 +145,50 @@ export default async function StackPage({ params }: { params: Promise<{ slug: st
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1">
                 <span className="text-xs text-muted-foreground">{t.area}</span>
-                {t.feature ? (
-                  <Badge variant="outline">{t.feature}</Badge>
-                ) : null}
+                {t.feature ? <Badge variant="outline">{t.feature}</Badge> : null}
+                {t.custom ? <Badge variant="outline">custom</Badge> : null}
               </div>
             </li>
           ))}
         </ul>
       </section>
+
+      <section className="rounded-2xl border border-border bg-card p-5">
+        <h3 className="font-semibold">Live research sources</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Pages Market Research and Competitors fetched this cycle. Agents are told not to invent URLs beyond this list.
+        </p>
+        <ul className="mt-4 divide-y divide-border text-sm">
+          {!(product.researchSources ?? []).length && (
+            <li className="py-6 text-muted-foreground">No fetch yet. Run Research or wait for the next cycle.</li>
+          )}
+          {(product.researchSources ?? []).slice(0, 12).map((s) => (
+            <li key={s.url} className="py-3">
+              <a href={s.url} className="font-medium underline-offset-4 hover:underline" target="_blank" rel="noreferrer">
+                {s.title}
+              </a>
+              <p className="mt-1 text-muted-foreground">{s.snippet.slice(0, 220)}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {(product.screens ?? []).length ? (
+        <section className="rounded-2xl border border-border bg-card p-5">
+          <h3 className="font-semibold">Custom screens</h3>
+          <p className="mt-1 text-sm text-muted-foreground">Code the Engineer wrote from research. Also in the downloadable repo under src/screens.</p>
+          <ul className="mt-4 grid gap-2 text-sm">
+            {product.screens.map((s) => (
+              <li key={s.key}>
+                <a className="font-medium underline-offset-4 hover:underline" href={`/c/${company.slug}/app/x/${s.key}`}>
+                  {s.title}
+                </a>
+                <span className="text-muted-foreground"> — {s.why}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section className="rounded-2xl border border-border bg-card p-5">
         <h3 className="font-semibold">Customer plan</h3>
