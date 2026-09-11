@@ -16,10 +16,10 @@ export async function ensureBrand(company: Pick<Company, "name" | "idea" | "slug
 
 export function inferBrand(company: Pick<Company, "name" | "idea">): ProductBrand {
   const t = `${company.idea} ${company.name}`.toLowerCase();
-  if (/\b(florist|flower|garden|plant)\b/.test(t)) {
+  if (/\b(florists?|flowers?|floristry|garden|plants?)\b/.test(t)) {
     return { primary: "#2f6b3c", ink: "#142018", paper: "#f4f1e8", accent: "#c4a35a", font: "Georgia, 'Times New Roman', serif" };
   }
-  if (/\b(incident|sre|uptime|health)\b/.test(t)) {
+  if (/\b(incidents?|sre|uptime|on-?call|health)\b/.test(t)) {
     return { primary: "#0f766e", ink: "#0b1220", paper: "#f4f6fb", accent: "#38bdf8", font: "ui-sans-serif, system-ui, sans-serif" };
   }
   if (/\b(coffee|roast|cafe)\b/.test(t)) {

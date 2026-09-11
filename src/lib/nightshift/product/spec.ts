@@ -172,10 +172,10 @@ function genericSpec(name: string, idea: string): ProductSpec {
 
 export function inferSpec(company: Pick<Company, "name" | "idea">): ProductSpec {
   const t = `${company.idea} ${company.name}`.toLowerCase();
-  if (/\b(incident|sre|uptime|on-?call|pager|reliability|observab|outage|health check|service health)\b/.test(t)) {
+  if (/\b(incidents?|sre|uptime|on-?call|pager|reliability|observab|outage|health check|service health)\b/.test(t)) {
     return incidentSpec(company.name);
   }
-  if (/\b(florist|flower|floristry|route|delivery|stops?|driver|courier)\b/.test(t)) {
+  if (/\b(florists?|flowers?|floristry|route|delivery|stops?|driver|courier)\b/.test(t)) {
     return floristSpec(company.name);
   }
   if (/\b(inbox|email|support|ticket|helpdesk|mailbox)\b/.test(t)) {
