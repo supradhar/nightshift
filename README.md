@@ -89,6 +89,33 @@ Copy `.env.example` to `.env.local`. Everything is optional for local use.
 | `ADS_WEBHOOK_URL` | Optional push of launched campaigns. |
 | `STRIPE_LINK_STANDARD` … `STRIPE_LINK_MAX3` | Optional Payment Links instead of Checkout Sessions. |
 | `PRIMARY_PRODUCT` | `nightshift` serves the Nightshift landing page at `/`. |
+| `NEON_API_KEY` | Neon CLI auth when `neon login` (browser OAuth) is not available. |
+| `DATABASE_URL` | Written by `neon env pull` after the project is linked and deployed. The app still uses `data/` until you wire Postgres. |
+
+## Neon
+
+This directory is set up for Neon project `twilight-sound-38715461`, branch `production`.
+
+| File | Role |
+| --- | --- |
+| `neon.ts` | Branch policy (`defineConfig({})`). Applied with `neon deploy`. |
+| `.neon` | Local pin of project + branch. |
+| `.cursor/mcp.json` | Neon MCP at `https://mcp.neon.tech/mcp?projectId=twilight-sound-38715461` (OAuth on first use). |
+| `.agents/skills/` | Neon agent skills installed with `neon skills -y`. |
+
+CLI is `neon` (npm package `neon`). Skills need **Node.js 22.20+**.
+
+```bash
+npm i -g neon@latest
+neon login          # or: export NEON_API_KEY=napi_…
+neon skills -y
+neon mcp -y --oauth --agent cursor --project --project-id twilight-sound-38715461
+neon link --project-id twilight-sound-38715461 --branch production -y
+neon config init --services none
+neon deploy
+```
+
+`neon link` and `neon deploy` call the Neon API, so they need a completed `neon login` or `NEON_API_KEY`. This cloud VM has no Neon session, so those two commands cannot finish until you sign in.
 
 ## Taking payments (10 minutes, free)
 
