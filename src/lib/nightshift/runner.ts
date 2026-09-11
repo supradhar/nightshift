@@ -212,7 +212,7 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
     const actions: string[] = [];
     let generated: string | null = null;
     if (agentKey !== "engineer") {
-      generated = await generate({ system: agent.system, prompt: agent.prompt(ctx), maxTokens: 900 });
+      generated = await generate({ system: agent.system, prompt: agent.prompt(ctx), maxTokens: 1400 });
       if (generated == null && aiMode() !== "draft") {
         actions.push("The model timed out or failed; used the structured draft so the cycle could continue. Re-run this agent when the API is healthy.");
       }
@@ -235,7 +235,7 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
           (liveText
             ? `\n\nCurrent live page (improve this; do not revert to a generic overnight-run template):\n${liveText}`
             : ""),
-        maxTokens: 900,
+        maxTokens: 1800,
         timeoutMs: 110_000,
         temperature: 0.55,
       });

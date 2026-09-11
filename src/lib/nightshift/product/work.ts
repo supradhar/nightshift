@@ -141,14 +141,22 @@ export function seedWorkItems(idea: string, name: string): WorkItem[] {
 export async function seedWorkIfEmpty(company: Pick<Company, "slug" | "name" | "idea">) {
   await productStore.update(company.slug, (p) => {
     p.workItems ??= [];
-    if (p.workItems.length) return;
-    p.workItems = seedWorkItems(company.idea, company.name);
-    p.events.unshift({
-      id: newId(),
-      kind: "work_seeded",
-      detail: `Opened the ${workCopy(company.idea, company.name).productTitle}`,
-      createdAt: now(),
-    });
+    if (!p.workItems.length) {
+      p.workItems = seedWorkItems(company.idea, company.name);
+      p.events.unshift({
+        id: newId(),
+        kind: "work_seeded",
+        detail: `Opened the ${workCopy(company.idea, company.name).productTitle}`,
+        createdAt: now(),
+      });
+      return;
+    }
+    const seeds = seedWorkItems(company.idea, company.name);
+    for (const row of p.workItems) {
+      if (row.label) continue;
+      const match = seeds.find((s) => s.title === row.title);
+      if (match?.label) row.label = match.label;
+    }
   });
 }
 
