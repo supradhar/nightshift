@@ -212,7 +212,7 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
     const actions: string[] = [];
     let generated: string | null = null;
     if (agentKey !== "engineer") {
-      generated = await generate({ system: agent.system, prompt: agent.prompt(ctx), maxTokens: 2200 });
+      generated = await generate({ system: agent.system, prompt: agent.prompt(ctx), maxTokens: 900 });
       if (generated == null && aiMode() !== "draft") {
         actions.push("The model timed out or failed; used the structured draft so the cycle could continue. Re-run this agent when the API is healthy.");
       }
@@ -235,7 +235,7 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
           (liveText
             ? `\n\nCurrent live page (improve this; do not revert to a generic overnight-run template):\n${liveText}`
             : ""),
-        maxTokens: 3500,
+        maxTokens: 900,
         timeoutMs: 110_000,
         temperature: 0.55,
       });
@@ -244,7 +244,7 @@ export async function runAgent(companyId: string, agentKey: AgentKey, opts: RunO
         const retry = await generate({
           system: agent.system,
           prompt: `Company: ${company.name}\nIdea: ${company.idea.slice(0, 1500)}\nCustomer: ${company.targetCustomer || "the people this is for"}\nPrice: monthly plan on /c/${company.slug}/checkout\nWorking product: /c/${company.slug}/app\n\nOutput a complete HTML5 landing page (doctype, html, head with a <style> tag, body). Specific headline for this idea. Hero CTA to #join plus a link to /c/${company.slug}/app labelled Open the product. Problem, three how-it-works steps, pricing, 4 FAQ, footer. No scripts, no markdown fences.`,
-          maxTokens: 2800,
+          maxTokens: 700,
           timeoutMs: 90_000,
           temperature: 0.4,
         });

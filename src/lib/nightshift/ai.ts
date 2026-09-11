@@ -60,7 +60,7 @@ async function anthropic(req: AiRequest): Promise<string> {
     },
     body: JSON.stringify({
       model: aiModel(),
-      max_tokens: req.maxTokens ?? 2000,
+      max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
       temperature: req.temperature ?? 0.7,
       system: req.system,
       messages: [{ role: "user", content: req.prompt }],
@@ -92,7 +92,7 @@ async function openai(req: AiRequest): Promise<string> {
     },
     body: JSON.stringify({
       model: aiModel(),
-      max_tokens: req.maxTokens ?? 2000,
+      max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
       temperature: req.temperature ?? 0.7,
       messages: [
         { role: "system", content: req.system },
@@ -109,13 +109,21 @@ async function openai(req: AiRequest): Promise<string> {
 }
 
 const GENERATE_TIMEOUT_MS = 110_000;
+const DEFAULT_MAX_TOKENS = 900;
+const CREDIT_RETRY_TOKENS = 700;
+
+function creditLimited(err: unknown) {
+  const m = err instanceof Error ? err.message : String(err);
+  return /\b402\b/.test(m) && /max_tokens|credits/i.test(m);
+}
 
 /** Returns model text, or null in draft mode / on timeout so the caller can use its template. */
 export async function generate(req: AiRequest): Promise<string | null> {
   const mode = aiMode();
   if (mode === "draft") return null;
   const timeoutMs = req.timeoutMs ?? GENERATE_TIMEOUT_MS;
-  const call = { ...req, timeoutMs };
+  const maxTokens = req.maxTokens ?? DEFAULT_MAX_TOKENS;
+  const call = { ...req, timeoutMs, maxTokens };
   const pending = mode === "anthropic" ? anthropic(call) : openai(call);
   void pending.catch(() => undefined);
   try {
@@ -127,6 +135,9 @@ export async function generate(req: AiRequest): Promise<string | null> {
     ]);
   } catch (err) {
     console.error("[nightshift] generate failed:", err instanceof Error ? err.message : err);
+    if (creditLimited(err) && maxTokens > CREDIT_RETRY_TOKENS) {
+      return generate({ ...req, timeoutMs, maxTokens: CREDIT_RETRY_TOKENS });
+    }
     return null;
   }
 }
