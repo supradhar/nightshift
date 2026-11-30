@@ -1,0 +1,9 @@
+# Default repository owners
+* @supradhar
+
+/src/lib/db/ @supradhar
+/src/lib/platform/ @supradhar
+/src/lib/nightshift/ @supradhar
+/src/lib/engine/ @supradhar
+/src/lib/reviews/ @supradhar
+/.github/ @supradhar

@@ -1,0 +1,43 @@
+name: Bug Report
+description: Report a reproducible bug in Nightshift, TapReview, or FlowForge
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: dropdown
+    id: product
+    attributes:
+      label: Affected Area
+      options:
+        - Nightshift (/nightshift & /c/[slug])
+        - TapReview (/ & /r/[slug] & /dashboard)
+        - FlowForge (/admin & /workflows)
+        - Database / Neon Migrations
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the unexpected behavior clearly.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to '...'
+        2. Submit '...'
+        3. Observe error '...'
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or API response
+      render: shell
+  - type: input
+    id: environment
+    attributes:
+      label: Runtime environment
+      placeholder: "Node 24.19, Windows / Ubuntu, JSON or Neon Postgres"

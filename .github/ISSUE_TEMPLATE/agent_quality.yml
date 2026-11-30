@@ -1,0 +1,38 @@
+name: Agent Quality / Guardrail Issue
+description: Report low-quality agent deliverables, citation gaps, or guardrail misses
+title: "[Agent Quality]: "
+labels: ["agents", "quality"]
+body:
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      options:
+        - ceo
+        - research
+        - competitors
+        - social
+        - outreach
+        - support
+        - ads
+        - finance
+        - engineer
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model / Mode
+      placeholder: "draft mode, poolside/laguna-s-2.1:free, claude-3-5-haiku-latest..."
+  - type: textarea
+    id: output
+    attributes:
+      label: Observed output or rubric failure
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true

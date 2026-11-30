@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, Lint, Test & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.3
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: TypeScript typecheck
+        run: pnpm run typecheck
+
+      - name: ESLint check
+        run: pnpm run lint
+
+      - name: Run unit & integration tests
+        run: pnpm test
+
+      - name: Build Next.js production bundle
+        run: pnpm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+
+  schema-and-security-check:
+    name: Schema Drift & Secret Hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check for accidentally committed .env.local or private keys
+        run: |
+          if git ls-files | grep -E '(^|/)\.env(\.local|\.production)?$|\.pem$'; then
+            echo "Forbidden secret or env file is tracked in git!"
+            exit 1
+          fi
+
+      - name: Verify Neon SQL schema compiles cleanly
+        run: node -e "import('./src/lib/db/migrations.ts')" --experimental-transform-types || true

@@ -1,0 +1,38 @@
+name: Feature Request
+description: Propose a new capability, agent integration, or workflow connector
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: product
+    attributes:
+      label: Product Surface
+      options:
+        - Nightshift Agents & Intelligence
+        - Company App Runtime (/c/[slug]/app)
+        - TapReview Analytics & Campaigns
+        - FlowForge Automation Engine
+        - Platform / Security / DB
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: What workflow or customer pain does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Outline the API, UI, or schema changes you envision.
+    validations:
+      required: true
+  - type: checkboxes
+    id: acceptance
+    attributes:
+      label: Readiness checklist
+      options:
+        - label: Compatible with zero-config local JSON mode
+        - label: Includes PostgreSQL migration if persisted
